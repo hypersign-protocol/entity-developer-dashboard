@@ -1,34 +1,29 @@
 <template>
     <b-container fluid class="py-3">
-    <v-row v-if="!accessDenied" align="center" class="mb-6">
-      <v-col cols="12" md="6">
+    <template v-if="!accessDenied">
+      <header class="page-header">
         <h4 class="font-weight-bold mb-0">API Usage Analytics</h4>
-        <p class="text-subtitle-2 text-muted">Monitor consumption and service costs</p>
-      </v-col>
-      <v-col cols="12" md="6">
-        <div class="date-picker-group d-flex align-center">
-          <b-form-datepicker
-            v-model="startDate"
-            size="sm"
-            local="en"
-            placeholder="Start Date"
-            class="mr-2 custom-date-input"
-            @input="handleDateChange"
-          ></b-form-datepicker>
+        <p class="text-subtitle-2 text-muted mb-0">Monitor consumption and service costs</p>
+      </header>
 
-          <span class="mx-2 text-muted">to</span>
-
-          <b-form-datepicker
-            v-model="endDate"
-            size="sm"
-            local="en"
-            placeholder="End Date"
-            class="custom-date-input"
-            @input="handleDateChange"
-          ></b-form-datepicker>
+      <!-- Date range presets (logs are kept 90 days); scopes every chart below -->
+      <div class="range-bar">
+        <div class="range-presets" role="radiogroup" aria-label="Date range">
+          <button
+            v-for="preset in rangePresets"
+            :key="preset.key"
+            type="button"
+            role="radio"
+            class="range-preset"
+            :class="{ active: activePreset === preset.key }"
+            :aria-checked="activePreset === preset.key ? 'true' : 'false'"
+            @click="selectPreset(preset.key)"
+          >{{ preset.label }}</button>
         </div>
-      </v-col>
-    </v-row>
+
+        <span class="range-summary">{{ rangeLabel }}</span>
+      </div>
+    </template>
 
     <AccessDenied v-if="accessDenied" />
     <div v-else-if="errorMessage" style="display:flex;flex-direction:column;align-items:center;text-align:center;padding:48px 32px;background:#fef2f2;border:1px solid #fecaca;border-radius:8px;margin:16px 0">
@@ -41,13 +36,18 @@
     <v-row>
       <v-col cols="12" lg="7">
         <div class="overview-container h-100">
-          <div class="header-row">
-            <div class="title-group">
-              <h5 class="title">DAILY TRENDS</h5>
-              <p class="subtitle">API call volume over time</p>
-            </div>
-          </div>
+          <header class="section-header">
+            <h5 class="section-title">Daily Trends</h5>
+            <p class="section-subtitle">API call volume over time</p>
+          </header>
           <div v-if="loading" class="skeleton-chart"></div>
+          <empty-container
+            v-else-if="!hasDailyData"
+            class="chart-empty"
+            title="No API Calls"
+            icon="mdi mdi-chart-line"
+            description="No API calls were made between the selected dates."
+          />
           <div v-else class="chart-wrapper">
             <div ref="lineChart" class="chart-canvas"></div>
           </div>
@@ -56,13 +56,18 @@
 
       <v-col cols="12" lg="5">
         <div class="overview-container h-100">
-          <div class="header-row">
-            <div class="title-group">
-              <h5 class="title">USAGE BY ENDPOINT</h5>
-              <p class="subtitle">Top consumed services</p>
-            </div>
-          </div>
+          <header class="section-header">
+            <h5 class="section-title">Usage by Endpoint</h5>
+            <p class="section-subtitle">Top consumed services</p>
+          </header>
           <div v-if="loading" class="skeleton-chart"></div>
+          <empty-container
+            v-else-if="!usageSummaryByEndpoint.length"
+            class="chart-empty"
+            title="No API Calls"
+            icon="mdi mdi-chart-bar"
+            description="No API calls were made between the selected dates."
+          />
           <div v-else class="chart-wrapper">
             <div ref="barChart" class="chart-canvas"></div>
           </div>
@@ -73,22 +78,28 @@
     <v-row v-if="this.env==='prod'">
       <v-col cols="12">
         <div class="overview-container">
-          <div class="header-row">
-            <h5 class="title">API COST BREAKDOWN</h5>
-            <!-- <span class="badge">Billing Period</span> -->
-          </div>
+          <header class="section-header">
+            <h5 class="section-title">API Cost Breakdown</h5>
+            <p class="section-subtitle">Charges per endpoint for the selected period</p>
+          </header>
           <div v-if="loading" class="loading-list p-4 text-center">
             <v-progress-linear indeterminate color="blue"></v-progress-linear>
           </div>
+          <!-- No billable calls in the period: an empty table with a 0 total says nothing -->
+          <empty-container
+            v-else-if="!usageSummary.length"
+            title="No API Calls"
+            icon="mdi mdi-receipt-text-outline"
+            description="No API calls were made between the selected dates."
+          />
           <div v-else class="usage-table-wrapper">
             <table class="usage-table">
               <thead>
                 <tr>
-                  <th>Method</th>
-                  <th>API Endpoint</th>
-                  <th class="text-right">Quantity</th>
-                  <th class="text-right">Unit Cost</th>
-                  <th class="text-right">Total Amount</th>
+                  <th scope="col">Endpoint</th>
+                  <th scope="col" class="text-right">Quantity</th>
+                  <th scope="col" class="text-right">Unit cost</th>
+                  <th scope="col" class="text-right">Total amount</th>
                 </tr>
               </thead>
               <tbody>
@@ -96,39 +107,21 @@
                   v-for="(item, index) in usageSummary"
                   :key="(item.method || '') + '_' + item.apiPath + '_' + index"
                 >
-                  <td>
-                    <code
-                      :class="[
-                        'api-method',
-                        'api-method-' + (item.method || '').toLowerCase(),
-                      ]"
-                      >{{ item.method }}</code
-                    >
+                  <td class="usage-endpoint">
+                    <span v-if="item.method" class="method" :class="'method-' + item.method.toLowerCase()">{{ item.method }}</span>
+                    <code :title="item.apiPath">{{ item.apiPath }}</code>
                   </td>
-                  <td>
-                    <code
-                      class="endpoint-code"
-                      :title="item.apiPath"
-                    >
-                      {{ truncate(item.apiPath, 70) }}
-                    </code>
-                  </td>
-                  <td class="text-right font-weight-bold">
-                    {{ formatNumber(item.quantity) }}
-                  </td>
-                  <td class="text-right text-muted">{{ item.unit_cost }}</td>
-                  <td class="text-right color-blue font-weight-bold">
-                    {{ formatNumber(item.amount) }}
-                  </td>
+                  <td class="text-right num strong">{{ formatNumber(item.quantity) }}</td>
+                  <td class="text-right num">{{ item.unit_cost }}</td>
+                  <td class="text-right num amount">{{ formatNumber(item.amount) }}</td>
                 </tr>
               </tbody>
               <tfoot>
-                <tr class="total-row">
-                  <td>Total Consumption</td>
+                <tr>
+                  <td>Total</td>
+                  <td class="text-right num strong">{{ formatNumber(totalCalls) }}</td>
                   <td></td>
-                  <td class="text-right">{{ formatNumber(totalCalls) }}</td>
-                  <td></td>
-                  <td class="text-right color-blue">{{ totalAmount }}</td>
+                  <td class="text-right num amount">{{ totalAmount }}</td>
                 </tr>
               </tfoot>
             </table>
@@ -146,6 +139,18 @@ import * as echarts from "echarts";
 import moment from "moment";
 import AccessDenied from '../AccessDenied.vue';
 
+// One hue for both charts (both measure API calls); text uses ink tokens, never the series colour
+const CHART = {
+  series: "#2563eb",
+  seriesHover: "#1d4ed8",
+  seriesWash: "rgba(37, 99, 235, 0.1)",
+  surface: "#ffffff",
+  grid: "#eef2f6",
+  axis: "#e2e8f0",
+  textStrong: "#111827",
+  textMuted: "#64748b",
+};
+
 export default {
   name: "ApiUsageAnalytics",
   components: {
@@ -157,9 +162,16 @@ export default {
       accessDenied: false,
       accessDeniedMsg: '',
       errorMessage: '',
-      startDate: moment().subtract(30, "days").format("YYYY-MM-DD"),
+      // Ranges include today, so "Last 30 days" starts 29 days back
+      startDate: moment().subtract(29, "days").format("YYYY-MM-DD"),
       endDate: moment().format("YYYY-MM-DD"),
-      menu1: false,
+      today: moment().format("YYYY-MM-DD"),
+      activePreset: "30d",
+      rangePresets: [
+        { key: "7d", label: "Last 7 days", days: 7 },
+        { key: "30d", label: "Last 30 days", days: 30 },
+        { key: "90d", label: "Last 90 days", days: 90 },
+      ],
       usageSummary: [],
       usageSummaryByEndpoint: [],
       dailyData: [],
@@ -169,6 +181,12 @@ export default {
   },
 
   computed: {
+    rangeLabel() {
+      const start = moment(this.startDate);
+      const end = moment(this.endDate);
+      const sameYear = start.year() === end.year();
+      return `${start.format(sameYear ? "DD MMM" : "DD MMM YYYY")} – ${end.format("DD MMM YYYY")}`;
+    },
     totalCalls() {
       return this.usageSummary.reduce((acc, curr) => acc + curr.quantity, 0);
     },
@@ -176,6 +194,12 @@ export default {
       return this.usageSummary
         .reduce((acc, curr) => acc + curr.amount, 0)
         .toLocaleString();
+    },
+    // Any calls on any day in the period (the API can return days with 0 calls)
+    hasDailyData() {
+      return this.dailyData.some((service) =>
+        Object.values(service.data || {}).some((count) => Number(count) > 0)
+      );
     },
     env() {
       const service = this.$store.getters["mainStore/getSelectedService"];
@@ -188,11 +212,6 @@ export default {
   },
   methods: {
     ...mapActions("mainStore", ["fetchUsageDetailsForAService", "fetchUsageForAService"]),
-
-    truncate(str, maxLen = 50) {
-      if (!str) return '';
-      return str.length > maxLen ? str.slice(0, maxLen) + '…' : str;
-    },
 
     formatNumber(val) {
       return Number(val || 0).toLocaleString();
@@ -216,11 +235,12 @@ export default {
           }),
         ]);
 
-        this.dailyData = dailyRes.serviceDetails || [];
-        this.usageSummary = (summaryRes.serviceDetails || [])
+        // A period with no calls can come back without serviceDetails; that's "no data", not an error
+        this.dailyData = dailyRes?.serviceDetails || [];
+        this.usageSummary = (summaryRes?.serviceDetails || []).filter((item) => Number(item.quantity) > 0)
         // for same endpoint with diffrent query params club them together
         this.usageSummaryByEndpoint = this.usageSummary.reduce((acc, curr) => {
-          const basePath = curr.apiPath.split("?")[0]; // Get path without query params
+          const basePath = (curr.apiPath || "").split("?")[0]; // Get path without query params
           const existing = acc.find((item) => item.apiPath === basePath);
           if (existing) {
             existing.quantity += curr.quantity;
@@ -259,8 +279,9 @@ export default {
 
     initLineChart() {
       const chartDom = this.$refs.lineChart;
-      if (!chartDom) return;
       if (this.lineChart) this.lineChart.dispose();
+      this.lineChart = null;
+      if (!chartDom) return; // empty state is showing instead
       this.lineChart = echarts.init(chartDom);
 
       const aggregated = {};
@@ -275,23 +296,58 @@ export default {
       );
       const seriesData = sortedDates.map((date) => aggregated[date]);
 
+      const base = this.chartBase();
       this.lineChart.setOption({
-        tooltip: { trigger: "axis" },
-        grid: { left: "3%", right: "4%", bottom: "3%", containLabel: true },
+        textStyle: base.textStyle,
+        tooltip: {
+          ...base.tooltip,
+          trigger: "axis",
+          // Crosshair finds the date; the reader never has to hit the 2px line
+          axisPointer: { type: "line", lineStyle: { color: CHART.axis, width: 1 } },
+          formatter: (points) => {
+            const point = points[0];
+            return this.tooltipHtml(
+              this.formatNumber(point.value),
+              point.value === 1 ? "call" : "calls",
+              moment(point.axisValue).format("ddd, DD MMM YYYY")
+            );
+          },
+        },
+        grid: { left: 8, right: 16, top: 12, bottom: 4, containLabel: true },
         xAxis: {
           type: "category",
           data: sortedDates,
-          axisLabel: { formatter: (val) => moment(val).format("DD MMM") },
+          boundaryGap: false,
+          axisLine: { lineStyle: { color: CHART.axis } },
+          axisTick: { show: false },
+          axisLabel: {
+            ...base.axisLabel,
+            hideOverlap: true,
+            formatter: (val) => moment(val).format("DD MMM"),
+          },
         },
-        yAxis: { type: "value" },
+        yAxis: {
+          type: "value",
+          minInterval: 1,
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { ...base.axisLabel, formatter: (val) => this.compactNumber(val) },
+          splitLine: base.splitLine,
+        },
         series: [
           {
-            name: "Total Calls",
+            name: "API calls",
             type: "line",
-            smooth: true,
+            // Straight segments: daily counts are discrete, smoothing invents values between days
+            smooth: false,
             data: seriesData,
-            itemStyle: { color: "#3b82f6" },
-            areaStyle: { color: "rgba(59, 130, 246, 0.1)" },
+            showSymbol: false,
+            symbol: "circle",
+            symbolSize: 8,
+            lineStyle: { width: 2, color: CHART.series, cap: "round", join: "round" },
+            itemStyle: { color: CHART.series, borderColor: CHART.surface, borderWidth: 2 },
+            areaStyle: { color: CHART.seriesWash },
+            emphasis: { focus: "none", scale: false },
           },
         ],
       });
@@ -299,8 +355,9 @@ export default {
 
     initBarChart() {
       const chartDom = this.$refs.barChart;
-      if (!chartDom) return;
       if (this.barChart) this.barChart.dispose();
+      this.barChart = null;
+      if (!chartDom) return; // empty state is showing instead
       this.barChart = echarts.init(chartDom);
 
       // Sort summary by quantity for the bar chart
@@ -308,39 +365,108 @@ export default {
         .sort((a, b) => a.quantity - b.quantity)
         .slice(-8); // Show top 8
 
+      const base = this.chartBase();
       this.barChart.setOption({
-        tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
-        grid: { left: "3%", right: "10%", bottom: "3%", top: "5%", containLabel: true },
-        xAxis: { type: "value", splitLine: { show: false } },
+        textStyle: base.textStyle,
+        tooltip: {
+          ...base.tooltip,
+          trigger: "item",
+          formatter: (params) => {
+            const item = sortedData[params.dataIndex];
+            return this.tooltipHtml(
+              this.formatNumber(item.quantity),
+              item.quantity === 1 ? "call" : "calls",
+              item.apiPath
+            );
+          },
+        },
+        grid: { left: 8, right: 48, top: 4, bottom: 4, containLabel: true },
+        xAxis: { type: "value", show: false },
         yAxis: {
           type: "category",
-          data: sortedData.map((item) => {
-            const parts = item.apiPath.split("/");
-            const lastPart = parts.pop();
-            const secondLastPart = parts.pop();
-            const displayPart = /{.*}|:.*|\?.*=/.test(lastPart)              ? secondLastPart + "/" + lastPart
-              : lastPart;
-            return displayPart;
-
-          }), // Just show the last part of path if last part is quey or params like {id} or ?id=i  do a regx to check and return last two part otherwise last part includint the regx part
-          axisLabel: { fontSize: 10 },
+          data: sortedData.map((item) => this.endpointLabel(item.apiPath)),
+          axisLine: { show: false },
+          axisTick: { show: false },
+          axisLabel: { ...base.axisLabel, width: 140, overflow: "truncate" },
         },
         series: [
           {
-            name: "Volume",
+            name: "API calls",
             type: "bar",
             data: sortedData.map((item) => item.quantity),
-            itemStyle: {
-              color: "#6366f1",
-              borderRadius: [0, 4, 4, 0],
+            barMaxWidth: 20,
+            itemStyle: { color: CHART.series, borderRadius: [0, 4, 4, 0] },
+            emphasis: { itemStyle: { color: CHART.seriesHover } },
+            // Value at the bar tip, in text ink rather than the series colour
+            label: {
+              show: true,
+              position: "right",
+              color: CHART.textStrong,
+              fontSize: 11,
+              fontWeight: 600,
+              formatter: (params) => this.compactNumber(params.value),
             },
-            label: { show: true, position: "right" },
           },
         ],
       });
     },
 
-    handleDateChange() {
+    // Shared look for both charts: dashboard font, muted axis text, hairline grid, light tooltip
+    chartBase() {
+      const fontFamily = getComputedStyle(document.body).fontFamily;
+      return {
+        textStyle: { fontFamily },
+        axisLabel: { color: CHART.textMuted, fontSize: 11 },
+        splitLine: { lineStyle: { color: CHART.grid, width: 1, type: "solid" } },
+        tooltip: {
+          backgroundColor: "#ffffff",
+          borderColor: CHART.axis,
+          borderWidth: 1,
+          padding: [8, 12],
+          extraCssText: "box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08); border-radius: 8px;",
+          textStyle: { fontFamily, color: CHART.textStrong },
+        },
+      };
+    },
+
+    // Value first (strong), label after; endpoint paths come from the API, so escape them
+    tooltipHtml(value, unit, label) {
+      const key = `<span style="display:inline-block;width:10px;height:2px;background:${CHART.series};vertical-align:middle;margin-right:6px"></span>`;
+      return `<div style="font-size:12px;color:${CHART.textMuted};margin-bottom:2px;max-width:320px;word-break:break-all">${this.escapeHtml(label)}</div>`
+        + `<div>${key}<strong style="font-size:14px;color:${CHART.textStrong}">${value}</strong> <span style="color:${CHART.textMuted}">${unit}</span></div>`;
+    },
+
+    escapeHtml(text) {
+      return String(text == null ? "" : text)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    },
+
+    compactNumber(value) {
+      return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value || 0);
+    },
+
+    // Last path segment, or the last two when the last one is a param ({id}, :id, ?x=)
+    endpointLabel(apiPath) {
+      const parts = (apiPath || "").split("/").filter(Boolean);
+      const last = parts.pop() || apiPath;
+      const previous = parts.pop();
+      return /{.*}|:.*|\?.*=/.test(last) && previous ? `${previous}/${last}` : last;
+    },
+
+    selectPreset(key) {
+      this.activePreset = key;
+      const preset = this.rangePresets.find((item) => item.key === key);
+      this.setRange(moment().subtract(preset.days - 1, "days").format("YYYY-MM-DD"), this.today);
+    },
+
+    setRange(start, end) {
+      if (start === this.startDate && end === this.endDate) return;
+      this.startDate = start;
+      this.endDate = end;
       this.refreshData();
     },
     handleResize() {
@@ -355,12 +481,75 @@ export default {
 .py-3 {
   width: 80vw !important;
 }
+.page-header {
+  margin-bottom: 16px;
+}
+
+/* Date range bar */
+.range-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin-bottom: 28px;
+}
+.range-presets {
+  background: #f1f5f9;
+  border-radius: 8px;
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+}
+.range-preset {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  white-space: nowrap;
+}
+.range-preset:hover:not(.active) {
+  color: #111827;
+}
+.range-preset.active {
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+  color: #111827;
+}
+.range-preset:focus {
+  outline: none;
+}
+.range-preset:focus-visible {
+  box-shadow: 0 0 0 2px #bfdbfe;
+}
+.range-summary {
+  color: #64748b;
+  font-size: 13px;
+}
 .overview-container {
   padding: 1.5rem;
   background-color: #f9fafb;
   border-radius: 0.75rem;
   border: 1px solid #e5e7eb;
   margin-top: -0.85rem;
+}
+/* Section headings follow the dashboard's card headings (not Vuetify's global .title) */
+.section-header {
+  margin-bottom: 14px;
+}
+.section-title {
+  color: #111827;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 0;
+}
+.section-subtitle {
+  color: #64748b;
+  font-size: 0.8125rem;
+  margin: 2px 0 0;
 }
 .chart-wrapper {
   height: 320px;
@@ -369,98 +558,103 @@ export default {
   border-radius: 0.5rem;
   padding: 1rem;
 }
+/* Same height as a chart so the two cards stay level */
+.overview-container .chart-empty {
+  height: 320px;
+  margin-top: 0;
+}
 .chart-canvas {
   width: 100%;
   height: 100%;
 }
+/* Same table design as the API Transactions page */
 .usage-table-wrapper {
-  background: white;
-  border-radius: 0.5rem;
-  overflow: hidden;
-  border: 1px solid #f3f4f6;
+  background: #fff;
+  border: 1px solid #dbe3ef;
+  border-radius: 10px;
+  overflow-x: auto;
 }
 .usage-table {
-  width: 100%;
   border-collapse: collapse;
+  width: 100%;
 }
 .usage-table th {
   background: #f8fafc;
-  padding: 1rem;
-  font-size: 0.75rem;
-  text-transform: uppercase;
+  border-bottom: 1px solid #e5e7eb;
   color: #64748b;
-  border-bottom: 1px solid #e2e8f0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 10px 14px;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.usage-table th.text-right {
+  text-align: right;
 }
 .usage-table td {
-  padding: 1rem;
-  font-size: 0.875rem;
   border-bottom: 1px solid #f1f5f9;
+  color: #1f2937;
+  font-size: 13px;
+  padding: 10px 14px;
+  vertical-align: middle;
 }
-.endpoint-code {
-  background: #f1f5f9;
-  color: #475569;
-  padding: 0.2rem 0.4rem;
-  border-radius: 4px;
-  font-family: monospace;
-  font-size: 0.75rem;
+.usage-table tbody tr {
+  transition: background-color 0.1s ease;
 }
-.api-method {
-  padding: 0.2rem 0.5rem;
-  border-radius: 4px;
-  font-family: monospace;
-  font-size: 0.75rem;
-  font-weight: 600;
-  color: #22c55e;
-  background: rgba(34, 197, 94, 0.1);
-  display: inline-block;
-}
-.api-method-get {
-  color: #22c55e;
-  background: rgba(34, 197, 94, 0.1);
-}
-.api-method-post {
-  color: #3b82f6;
-  background: rgba(59, 130, 246, 0.1);
-}
-.api-method-patch {
-  color: #f59e42;
-  background: rgba(245, 158, 66, 0.1);
-}
-.api-method-delete {
-  color: #ef4444;
-  background: rgba(239, 68, 68, 0.1);
-}
-.api-method-put {
-  color: #a855f7;
-  background: rgba(168, 85, 247, 0.1);
-}
-.api-method-options {
-  color: #64748b;
-  background: rgba(100, 116, 139, 0.1);
-}
-.api-method-head {
-  color: #0ea5e9;
-  background: rgba(14, 165, 233, 0.1);
-}
-.api-method-default {
-  color: #6b7280;
-  background: rgba(107, 114, 128, 0.1);
-}
-.total-row {
+.usage-table tbody tr:hover {
   background: #f8fafc;
-  font-weight: 800;
 }
-.badge {
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 0.25rem 0.75rem;
-  background: #e0f2fe;
-  color: #0369a1;
-  border-radius: 9999px;
+.usage-table tfoot td {
+  background: #f8fafc;
+  border-bottom: 0;
+  border-top: 1px solid #e5e7eb;
+  color: #111827;
+  font-weight: 700;
 }
-.color-blue {
-  color: #2563eb;
+.usage-endpoint {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  max-width: 640px;
+  min-width: 0;
 }
+.usage-endpoint code {
+  background: none;
+  color: #344054;
+  font-size: 12px;
+  overflow: hidden;
+  padding: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.num {
+  color: #475569;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.num.strong {
+  color: #111827;
+  font-weight: 700;
+}
+.num.amount {
+  color: #1d4ed8;
+  font-weight: 700;
+}
+.method {
+  border-radius: 4px;
+  display: inline-block;
+  flex: 0 0 auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+}
+.method-get { background: #eef4fd; color: #2f5f9e; }
+.method-post { background: #dbe8fd; color: #1d4ed8; }
+.method-put, .method-patch { background: #e2e8f0; color: #334155; }
+.method-delete { background: #e0e7f5; color: #1e3a8a; }
 .skeleton-chart {
   height: 320px;
   background: #e5e7eb;

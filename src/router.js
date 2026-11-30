@@ -17,6 +17,7 @@ const SSIDashboardCredit = () => import('./views/playground/SSIDashboardCredit.v
 const SSIDashboardUsage = () => import('./views/playground/SSIDashboardUsages.vue')
 const KYCCreditDashboard = () => import('./views/playground/KYCDashboardCredit.vue')
 const UsageS = () => import('./views/api-usage-analytics/ApiUsage.vue')
+const ApiTransactions = () => import('./views/api-usage-analytics/ApiTransactions.vue')
 const OnChainKycSystems = () => import('./views/playground/OnChainKycSystems.vue')
 const WidgetConfigurations = () => import('./views/playground/WidgetConfig/Configurations.vue')
 const WidgetConfig = () => import('./views/playground/WidgetConfig/Index.vue')
@@ -220,6 +221,15 @@ const router = new Router({
       }
     },
     {
+      path: '/studio/developer/transactions/:appId',
+      name: 'ApiTransactions',
+      component: ApiTransactions,
+      meta: {
+        requiresAuth: true,
+        title: `${config.app.name} - API Transactions`
+      }
+    },
+    {
       path: '/studio/onchainkyc/:appId',
       name: 'OnChainKycSystems',
       component: OnChainKycSystems,
@@ -379,6 +389,12 @@ router.beforeEach(async (to, from, next) => {
     store.state.mainStore.selectedServiceId !== to.params.appId
   ) {
     store.commit('mainStore/setSelectedAppId', to.params.appId)
+  }
+
+  // Team members only reach pages their role allows (the menu hides the rest too)
+  if (isAuthenticated && !store.getters["mainStore/canOpenPage"](to.path)) {
+    EventBus.$emit("permissionDenied", "Your role doesn't give you access to that page.");
+    return next(from.matched.length ? false : { name: 'dashboard' });
   }
 
   next();

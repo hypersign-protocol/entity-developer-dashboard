@@ -62,7 +62,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background-color: #f8f9fa;
+  background-color: #f1f3f4;
   border: 1px solid #e9ecef;
   border-radius: 4px;
   margin-bottom: 0;
@@ -72,8 +72,10 @@
 .link-text {
   flex: 1;
   font-family: 'Courier New', monospace;
-  font-size: 12px;
-  color: #495057;
+  font-size: 15px;
+  font-weight: 500;
+  color: #202124;
+  letter-spacing: 0.2px;
   word-break: break-all;
 }
 
@@ -122,26 +124,7 @@
   margin-bottom: 12px;
 }
 
-.form-control {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid #ced4da;
-  border-radius: 4px;
-  font-size: 13px;
-  height: 32px;
-}
-
-.form-control:focus {
-  border-color: #667eea;
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.25);
-}
-
-textarea.form-control {
-  height: auto;
-  min-height: 50px;
-  resize: vertical;
-}
+/* .form-control is styled globally (src/assets/css/gblStyle.css) */
 
 .form-check {
   margin-bottom: 6px;
@@ -159,46 +142,6 @@ textarea.form-control {
 
 .mandatory {
   color: #dc3545;
-}
-
-.widget-config-load-more {
-  align-items: center;
-  color: #64748b;
-  display: flex;
-  font-size: 13px;
-  gap: 8px;
-  justify-content: center;
-  min-height: 42px;
-  padding: 8px 16px;
-}
-
-::v-deep(.widget-configuration-select.v-text-field--outlined > .v-input__control > .v-input__slot) {
-  border-radius: 4px;
-  height: 32px;
-  min-height: 32px;
-}
-
-::v-deep(.widget-configuration-select.v-text-field--outlined:not(.v-input--is-focused) fieldset) {
-  border-color: #ced4da;
-}
-
-::v-deep(.widget-configuration-select.v-text-field--outlined.v-input--is-focused > .v-input__control > .v-input__slot) {
-  box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.25);
-}
-
-::v-deep(.widget-configuration-select.v-text-field--outlined.v-input--is-focused fieldset) {
-  border-color: #667eea;
-  border-width: 1px;
-}
-
-::v-deep(.widget-configuration-select .v-input__append-inner) {
-  align-self: center;
-  margin-top: 0;
-}
-
-::v-deep(.widget-configuration-select .v-select__selection),
-::v-deep(.widget-configuration-select input) {
-  font-size: 13px;
 }
 
 /* Simple Expiry Selection */
@@ -1068,15 +1011,20 @@ textarea.form-control {
         <h4 class="font-weight-bold mb-0">ID Verifier Page Configuration</h4>
         <p class="text-subtitle-2 text-muted">Create a hosted landing page for your ID verification flow</p>
       </v-col>
-      <v-col>
-        <HfButtons name="Save Configuration" @executeAction="saveConfiguration()" v-if="!this.kycWebpageConfigTemp._id"
-          style="float:right"></HfButtons>
-        <div v-else>
-          <b-button variant="link" class="danger" @click="openDeleteModal()" style="float:right;"
-            title="Delete Configuration"><i class="fa fa-trash"></i></b-button>
-          <HfButtons name="Update Configuration" @executeAction="updateConfiguration()" style="float:right" class="mx-1">
-          </HfButtons>
-        </div>
+      <v-col class="hf-btn-group">
+        <HfButtons
+          v-if="kycWebpageConfigTemp._id"
+          title="Delete configuration"
+          variant="danger-outline"
+          iconClass="mdi mdi-trash-can-outline"
+          @executeAction="openDeleteModal()"
+        />
+        <HfButtons
+          variant="primary"
+          iconClass="mdi mdi-content-save-outline"
+          :name="kycWebpageConfigTemp._id ? 'Update Configuration' : 'Save Configuration'"
+          @executeAction="kycWebpageConfigTemp._id ? updateConfiguration() : saveConfiguration()"
+        />
       </v-col>
     </v-row>
 
@@ -1179,27 +1127,16 @@ textarea.form-control {
             <li class="list-group-item">
               <div class="form-group">
                 <label for="widgetConfiguration">Verification Configuration<span class="mandatory">*</span></label>
-                <v-select
+                <hf-select
                   id="widgetConfiguration"
-                  class="widget-configuration-select"
                   v-model="selectedWidgetConfigId"
-                  :items="widgetConfigurationOptions"
+                  :options="widgetConfigurationOptions"
                   :loading="isLoadingWidgetConfigurations"
-                  item-text="text"
-                  item-value="value"
-                  placeholder="Identity Verification Flow"
-                  outlined
-                  dense
-                  hide-details
-                  :menu-props="{ maxHeight: 300 }"
-                >
-                  <template v-if="hasMoreWidgetConfigurations" #append-item>
-                    <div v-intersect="onWidgetConfigurationScrollEnd" class="widget-config-load-more">
-                      <v-progress-circular v-if="isLoadingWidgetConfigurations" indeterminate size="18" width="2" color="primary" />
-                      <span>{{ isLoadingWidgetConfigurations ? 'Loading configurations...' : 'Scroll to load more' }}</span>
-                    </div>
-                  </template>
-                </v-select>
+                  :has-more="hasMoreWidgetConfigurations"
+                  placeholder="Select a verification configuration"
+                  empty-text="No verification configurations"
+                  @load-more="loadMoreWidgetConfigurations"
+                />
               </div>
             </li>
 
@@ -1364,6 +1301,7 @@ textarea.form-control {
 import UtilsMixin from '../../mixins/utils';
 import { mapGetters, mapActions, mapMutations, mapState } from "vuex";
 import HfButtons from '../../components/element/HfButtons.vue';
+import HfSelect from '../../components/element/HfSelect.vue';
 import AccessDenied from '../AccessDenied.vue';
 
 export default {
@@ -1371,6 +1309,7 @@ export default {
   mixins: [UtilsMixin],
   components: {
     HfButtons,
+    HfSelect,
     AccessDenied
   },
   computed: {
@@ -1480,8 +1419,8 @@ export default {
       }
     },
 
-    async onWidgetConfigurationScrollEnd(entries) {
-      if (!entries[0]?.isIntersecting || !this.hasMoreWidgetConfigurations || this.isLoadingWidgetConfigurations) return
+    async loadMoreWidgetConfigurations() {
+      if (!this.hasMoreWidgetConfigurations || this.isLoadingWidgetConfigurations) return
       try {
         await this.loadWidgetConfigurations(this.widgetConfigPage + 1)
       } catch (error) {

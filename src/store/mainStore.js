@@ -4,6 +4,8 @@ import Vuex from 'vuex';
 import config from '../config'
 import UtilsMixin from '../mixins/utils.js'
 import { sanitizeUrl } from '../utils/common.js'
+import { normalizeStatusReasons, currentStatusReasonCodes } from '../utils/statusReasons.js'
+import { hasAccess as checkAccess, canOpenPage as checkPage } from '../utils/permissions.js'
 import { RequestHandler, JWTExpiredErrorMessageHandling } from '../utils/utils.js'
 
 const { apiServer, studioServer } = config;
@@ -121,6 +123,14 @@ const mainStore = {
         },
 
         // eslint-disable-next-line 
+        // Team-member permissions (see utils/permissions.js): everything in your own account;
+        // in a team account only what the role allows
+        accessContext: (state) => ({
+            isTeamAccount: Boolean(state.tenantAccount),
+            accessList: (state.userDetails && state.userDetails.accessList) || [],
+        }),
+        hasAccess: (state, getters) => (serviceType, access) => checkAccess(getters.accessContext, serviceType, access),
+        canOpenPage: (state, getters) => (path) => checkPage(getters.accessContext, path),
         getUserAccessList: (state) => (service) => {
             return state.userDetails.accessList ? state.userDetails.accessList.filter(access => access.serviceType === service) : []
         },
@@ -594,6 +604,14 @@ const mainStore = {
 
         /// Super admin 
 
+        fetchOnboardingRecordById: async ({ getters }, recordId) => {
+            const url = `${apiServerBaseUrl}/customer-onboarding/${encodeURIComponent(recordId)}`;
+            const resp = await RequestHandler(url, 'GET', {}, UtilsMixin.methods.getHeader(getters.getAuthToken));
+            if (!resp || !resp._id) {
+                throw new Error('Onboarding record not found');
+            }
+            return resp;
+        },
         approveOnboardingRequest: async ({ getters }, payload) => {
             const url = `${apiServerBaseUrl}/customer-onboarding/${payload.recordId}/process`;
             const resp = await RequestHandler(url,
@@ -728,7 +746,7 @@ const mainStore = {
                             resolve(json)
                         }
                     }).catch((e) => {
-                        reject(new Error(`while updating an app  ${e}`))
+                        reject(new Error(`${e}`))
                     })
             })
         },
@@ -936,7 +954,7 @@ const mainStore = {
                             resolve(json)
                         }
                     }).catch((e) => {
-                        reject(new Error(`while updating an app  ${e}`))
+                        reject(new Error(`${e}`))
                     })
             })
         },
@@ -963,7 +981,7 @@ const mainStore = {
                         }
                     })
                     .catch(e => {
-                        reject(new Error(`while updating an app ${e}`));
+                        reject(new Error(`${e}`));
                     });
             });
         },
@@ -979,11 +997,16 @@ const mainStore = {
 
                 // Use RequestHandler instead of fetch
                 RequestHandler(url, 'DELETE')
-                    .then(json => {
+                    .then(async json => {
                         if (json.error) {
                             return reject(new Error(json.message.join(' ')));
                         }
-                        dispatch('fetchAppsListFromServer');
+                        // Wait for the refreshed list so pages opened next don't still see the deleted app
+                        try {
+                            await dispatch('fetchAppsListFromServer');
+                        } catch (e) {
+                            console.error('Error while refreshing apps after delete:', e?.message || e);
+                        }
                         resolve(json);
                     })
                     .catch((e) => {
@@ -1147,11 +1170,14 @@ const mainStore = {
                                 companyId: company._id || company.id,
                                 countryCode: company.countryOfRegistration || company.address?.country || 'IN',
                                 companyName: company.name || 'Unknown Company',
-                                registrationNumber: company.registrationNumber || 'N/A',
+                                registrationNumber: company.registrationNumber,
                                 representative: company.representative?.name || 'N/A',
                                 startDate: company.createdAt ? new Date(company.createdAt).toISOString().split('T')[0] : 'N/A',
                                 status: company.status || 'Submitted',
-                                statusReasons: company.statusReason || [],
+                                // statusReason is the company's status history ({ status, reason, owner, time },
+                                // old records: plain reason strings). statusReasons = what's wrong right now.
+                                statusReasons: currentStatusReasonCodes(company.statusReason),
+                                statusReasonHistory: normalizeStatusReasons(company.statusReason),
                                 steps: {
                                     flag: true,
                                     building: true,
@@ -1161,7 +1187,9 @@ const mainStore = {
                                 },
                                 region: company.region || 'Unknown',
                                 domain: company.domain || 'N/A',
-                                registrationNumberType: company.registrationNumberType || 'Unknown',
+                                registrationNumberType: company.registrationNumberType,
+                                taxIdType: company.taxIdType,
+                                taxIdNumber: company.taxIdNumber,
                                 address: company.address || {},
                                 documents: company.documents || [],
                                 createdAt: company.createdAt,
@@ -1176,32 +1204,39 @@ const mainStore = {
                     })
             })
         },
-        fetchAppKybById: ({ getters, dispatch }, payload) => {
-            return new Promise((resolve, reject) => {
-                const { companyId, accessToken, serviceId } = payload
-                dispatch('getValidToken', {
-                    token: accessToken,
-                    serviceId: serviceId,
-                    grant_type: config.GRANT_TYPES_ENUM.CAVACH_KYB_API,
-                    tokenStorageKey: 'kyb_access_token'
-                }).then((token) => {
-                    const headers = UtilsMixin.methods.getKycServiceHeader(token);
-                    const url = `${sanitizeUrl(config.KYC_SERVER_BASE_URL)}/api/v1/e-kyb/verification/company/${companyId}`;
-                    // const url = `http://localhost:3001/api/v1/e-kyb/verification/company/${companyId}`;
-                    return fetch(url, {
-                        method: 'GET',
-                        headers,
+        fetchAppKybById: async ({ getters, dispatch }, payload) => {
+            try {
+                const { companyId, accessToken } = payload
+                const serviceId = payload.serviceId || getters.getSelectedService?.appId
+                if (!companyId || !serviceId) {
+                    throw new Error('Company and service IDs are required')
+                }
+                let token = accessToken || getters.getAppByAppId(serviceId)?.kyb_access_token
+                if (!token || UtilsMixin.methods.isTokenExpired(token)) {
+                    const response = await dispatch('keepAccessTokenReadyForApp', {
+                        serviceId,
+                        grant_type: config.GRANT_TYPES_ENUM.CAVACH_KYB_API
                     })
-                }).then(response => response.json()).then(json => {
-                    if (json.error) {
-                        return reject(new Error(json.error?.details?.join(' ') || json.error?.join?.(' ') || json.error || 'Unknown error'))
-                    }
-                    const companiesData = json.data;
-                    resolve(companiesData);
-                }).catch((e) => {
-                    return reject(new Error(`Error while fetching KYB companies: ${e.message}`));
+                    token = response?.access_token
+                }
+                if (!token) {
+                    throw new Error('Could not prepare the KYB access token')
+                }
+                const headers = { 'x-kyb-access-token': token }
+                const url = `${sanitizeUrl(config.KYC_SERVER_BASE_URL)}/api/v1/e-kyb/verification/company/${companyId}`;
+                // const url = `http://localhost:3001/api/v1/e-kyb/verification/company/${companyId}`;
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers,
                 })
-            })
+                const json = await response.json()
+                if (json.error) {
+                    throw new Error(json.error?.details?.join(' ') || json.error?.join?.(' ') || json.error || 'Unknown error')
+                }
+                return json.data
+            } catch (e) {
+                throw new Error(`Error while fetching KYB company: ${e.message}`)
+            }
         },
         fetchAppsUsersSessions: ({ commit, getters, dispatch }, payload) => {
             return new Promise((resolve, reject) => {
@@ -1447,6 +1482,28 @@ const mainStore = {
                 }).catch((error) => {
                     return reject(`Error while onboarding customer: ` + error.message);
                 });
+            })
+        },
+        // Go-live compliance details: registered address, tax applicability and
+        // business documents (base64 data URLs). Compliance reviews them after the
+        // app is switched to production.
+        submitProductionDetails: ({ getters }, payload) => {
+            return new Promise((resolve, reject) => {
+                const onboardingID = payload.get('onboardingID');
+                const url = `${studioServer.BASE_URL}api/v1/customer-onboarding/${onboardingID}`;
+                const headers = UtilsMixin.methods.getHeader(getters.getAuthToken);
+                RequestHandler(url, 'PATCH', payload, headers).then(json => {
+                    if (json && json.error) {
+                        const err = json.error;
+                        let errorMessage = 'Unknown error';
+                        if (typeof err === 'string') errorMessage = err;
+                        else if (Array.isArray(err.details)) errorMessage = err.details.join(' ');
+                        else if (Array.isArray(err)) errorMessage = err.join(' ');
+                        else if (err.message) errorMessage = err.message;
+                        return reject(new Error(errorMessage));
+                    }
+                    resolve(json && json.data);
+                }).catch(reject);
             })
         },
         checkIfAlreadyExistOnBoarding: ({ commit, getters }, payload) => {
@@ -2499,7 +2556,7 @@ const mainStore = {
                 }
                 let url = `${sanitizeUrl(getters.getSelectedService.tenantUrl)}/api/v1/user/${sessionId}?env=${encodeURIComponent(envVal)}`;
                 // let url = `http://localhost:3001/api/v1/user/${sessionId}?env=${encodeURIComponent(envVal)}`;
-                if(businessId !== '' && businessId !== null && businessId !== undefined){
+                if (businessId !== '' && businessId !== null && businessId !== undefined) {
                     url += `&businessId=${encodeURIComponent(businessId)}`
                 }
                 const authToken = getters.getSelectedService.access_token
@@ -2602,6 +2659,33 @@ const mainStore = {
         },
 
 
+        // GET a KYC service usage endpoint (e.g. 'usage/transactions') for the selected app,
+        // with the same token as the usage page. Used by utils/apiTransactions.js.
+        async fetchKycUsageEndpoint({ getters, dispatch }, { path, query = {} }) {
+            if (!getters.getSelectedService || !getters.getSelectedService.tenantUrl) {
+                throw new Error('Tenant url is null or empty, service is not selected')
+            }
+            const params = new URLSearchParams({ serviceId: getters.getSelectedService.appId })
+            Object.entries(query).forEach(([key, value]) => {
+                if (value !== undefined && value !== null && value !== '') params.set(key, value)
+            })
+            const url = `${sanitizeUrl(getters.getSelectedService.tenantUrl)}/api/v1/${path}?${params.toString()}`
+            const token = await dispatch('getValidToken', {
+                serviceId: getters.getSelectedService.appId,
+                grant_type: config.GRANT_TYPES_ENUM.CAVACH_API,
+                tokenStorageKey: "access_token"
+            })
+            const resp = await fetch(url, { method: 'GET', headers: UtilsMixin.methods.getKycServiceHeader(token) })
+            // A proxy or gateway error can come back as HTML rather than the usual JSON envelope
+            const json = await resp.json().catch(() => null)
+            if (!json) {
+                throw new Error(`Request failed with status ${resp.status}`)
+            }
+            if (json.error) {
+                throw new Error(JWTExpiredErrorMessageHandling(json))
+            }
+            return json?.data ?? json
+        },
         async fetchUsageForAService({ getters, dispatch }, payload) {
             const { startDate, endDate, env } = payload
             let envVal = env
@@ -2667,12 +2751,13 @@ const mainStore = {
 
         async downloadKybUploadedFile({ getters, dispatch }, payload) {
             const { fileId } = payload
-            if (!getters.getSelectedService || !getters.getSelectedService.tenantUrl) {
-                throw new Error('Tenant url is null or empty, service is not selected')
-            }
-            const url = `${sanitizeUrl(getters.getSelectedService.tenantUrl)}/api/v1/document/download/${fileId}`;
+            const serviceId = payload.serviceId || getters.getSelectedService?.appId
+              if ( !serviceId) {
+                    throw new Error('Service ID is required');
+                }
+            const url = `${sanitizeUrl(config.KYC_SERVER_BASE_URL)}/api/v1/document/download/${fileId}`;
             const token = await dispatch('getValidToken', {
-                serviceId: getters.getSelectedService.appId,
+                serviceId,
                 grant_type: config.GRANT_TYPES_ENUM.CAVACH_KYB_API,
                 tokenStorageKey: 'kyb_access_token'
             });
@@ -2772,11 +2857,6 @@ const mainStore = {
         async approveOrRejectVerification({ getters, dispatch }, payload) {
             return new Promise((resolve, reject) => {
                 const { companyId, reason, status } = payload;
-                if (reason) {
-                    // For future use, currently not sent to backend
-                    // console.log('Reason for rejection:', reason);
-                }
-
 
                 if (!getters.getSelectedService || !getters.getSelectedService.tenantUrl) {
                     return reject(new Error('Tenant url is null or empty, service is not selected'))
@@ -2790,24 +2870,23 @@ const mainStore = {
                     return reject(new Error('Invalid status'))
                 }
 
-                let url = `${sanitizeUrl(getters.getSelectedService.tenantUrl)}/api/v1/e-kyb/verification/company/${companyId}`;
-                // let url = `http://localhost:3001/api/v1/e-kyb/verification/company/${companyId}`;
+                // Status has its own route, gated by UPDATE_COMPANY_STATUS. PATCH :id is
+                // for company details only and will stop accepting status.
+                let url = `${sanitizeUrl(getters.getSelectedService.tenantUrl)}/api/v1/e-kyb/verification/company/${companyId}/status`;
+                // let url = `http://localhost:3001/api/v1/e-kyb/verification/company/${companyId}/status`;
                 dispatch('getValidToken', {
                     serviceId: getters.getSelectedService.appId,
                     grant_type: config.GRANT_TYPES_ENUM.CAVACH_KYB_API,
                     tokenStorageKey: "kyb_access_token"
                 }).then((token) => {
-                    let headers = UtilsMixin.methods.getKycServiceHeader(token);
+                    const headers = UtilsMixin.methods.getKycServiceHeader(token);
 
-                    const requestBody = { status };
-
-                    const dependentServiceId = getters.getSelectedService.dependentServices[0];
-                    const ssiService = getters.getAppsWithSSIServices.find(s => s.appId === dependentServiceId);
-                    const ssiServiceAccessToken = ssiService.access_token
-                    headers = {
-                        ...headers,
-                        "X-Ssi-Access-Token": ssiServiceAccessToken
-                    }
+                    const requestBody = {
+                        status,
+                        ...(status === 'Rejected' && reason?.trim() && {
+                            rejectReason: reason.trim()
+                        })
+                    };
 
                     return fetch(url, {
                         method: 'PATCH',
@@ -2815,7 +2894,10 @@ const mainStore = {
                             ...headers,
                             'Content-Type': 'application/json'
                         },
-                        body: JSON.stringify(requestBody)
+                        body: JSON.stringify(requestBody),
+                        // Sends the dashboard cookie so a super admin's decision is
+                        // recorded under them (otherwise under the app owner).
+                        credentials: 'include'
                     })
                 })
                     .then(response => response.json()).then(json => {

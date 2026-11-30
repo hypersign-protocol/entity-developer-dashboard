@@ -1,7 +1,7 @@
 <template>
   <b-container fluid class="px-6 py-4">
     <!-- Header Title Section -->
-    <v-row align="center" class="mb-4">
+    <v-row align="center" class="mb-3">
       <v-col cols="12">
         <h4 class="font-weight-bold mb-1 text-slate-800">Getting Started</h4>
         <p class="text-subtitle-2 text-muted mb-0">
@@ -9,6 +9,9 @@
         </p>
       </v-col>
     </v-row>
+
+    <!-- Free credits for going live, when the organisation can claim them -->
+    <PromotionBanner :app-id="appId()" />
 
     <v-row>
       <!-- Main Content / Stepper Roadmap -->
@@ -32,17 +35,38 @@
 
               <!-- Content Card -->
               <div class="step-content-box p-4 flex-grow-1">
-                <h5 class="step-title mb-2">{{ i + 1 }}. {{ item.title }}</h5>
-                <p class="text-muted small mb-3 lh-lg">{{ item.description }}</p>
+                <!-- Flex container aligns title to left and badge to far right -->
                 
+                  <h5 class="step-title mb-0">{{ item.title }}</h5>
+                  
+
+                  
+                
+
+                <p class="text-muted mb-3 lh-lg">{{ item.description }}</p>
+                
+                <div class="d-flex justify-content-between align-items-center mb-2">
                 <a 
                   :href="item.link" 
                   :target="item.openInNewTab ? '_blank' : '_self'" 
                   class="step-action-link d-inline-flex align-center"
                 >
                   {{ item.anchorText || "Read Documentation" }}
-                  <v-icon x-small color="primary" class="ml-1">mdi-arrow-right</v-icon>
-                </a>
+                  <!-- <v-icon x-small color="primary" class="ml-1">mdi-arrow-right</v-icon> -->
+ </a>
+                  <!-- Container for multiple badges with gap spacing -->
+                  <div v-if="item.badges && item.badges.length" class="d-flex align-items-center gap-1">
+                    <span 
+                      v-for="(badge, index) in item.badges" 
+                      :key="index" 
+                      class="hm-badge mr-1"
+                    >
+                      {{ badge }}
+                    </span>
+                  </div>
+              </div>
+
+               
               </div>
             </div>
           </div>
@@ -57,20 +81,22 @@
             <v-icon x-small class="mr-1" color="grey darken-1">mdi-lifebuoy</v-icon> Helpful Links
           </h6>
           <nav class="resource-nav">
-            <a href="https://docs.hypersign.id" target="_blank" class="resource-link">
-              <v-icon small color="grey darken-1" class="mr-2">mdi-book-open-variant</v-icon> Core Concepts
+            <a href="https://docs.hypersign.id/hypersign-id/tutorials/how-to-build-a-custom-kyc-flow-with-the-hypersign-id-apis" target="_blank" class="resource-link">
+              <v-icon small color="grey darken-1" class="mr-2">mdi-file-document-outline</v-icon> KYC API Integration Guide 
             </a>
-            <a href="https://docs.hypersign.id" target="_blank" class="resource-link">
-              <v-icon small color="grey darken-1" class="mr-2">mdi-file-document-outline</v-icon> Technical Docs
+            
+            <a href="https://docs.hypersign.id/hypersign-id/tutorials" target="_blank" class="resource-link">
+              <v-icon small color="grey darken-1" class="mr-2">mdi-school-outline</v-icon> Tutorials 
             </a>
-            <a href="mailto:support@hypersign.id" class="resource-link">
-              <v-icon small color="grey darken-1" class="mr-2">mdi-message-outline</v-icon> Contact Support
+            
+            <a :href="supportMailto" class="resource-link">
+              <v-icon small color="grey darken-1" class="mr-2">mdi-email-outline</v-icon> Contact Support 
             </a>
           </nav>
         </div>
 
         <!-- Tutorials Card -->
-        <div class="overview-container mb-4 secondary-bg">
+        <!-- <div class="overview-container mb-4 secondary-bg">
           <h6 class="input-label mb-2">
             <v-icon x-small class="mr-1" color="primary">mdi-school-outline</v-icon> Tutorials
           </h6>
@@ -83,12 +109,12 @@
             small 
             color="primary" 
             class="text-none font-weight-bold bg-white elevation-0"
-            href="https://docs.hypersign.id/hypersign-kyc/tutorials"
+            href="https://docs.hypersign.id/hypersign-id/tutorials"
             target="_blank"
           >
             Explore Tutorials
           </v-btn>
-        </div>
+        </div> -->
 
         <!-- Business Verification Card -->
         <div class="overview-container mb-4">
@@ -96,18 +122,21 @@
             <v-icon x-small class="mr-1" color="grey darken-1">mdi-domain</v-icon> Business Verification
           </h6>
           <p class="x-small text-muted mb-4">
-            Set up your Business Verifier page to verify and onboard your stakeholders and businesses.
+            Set up your custom Business Verifier Page to verify and onboard your stakeholders and businesses.
           </p>
-          <v-btn
+          <!-- <v-btn
             block
             outlined
             small
             color="grey darken-2"
-            class="text-none font-weight-bold bg-white elevation-0"
+            class="text-none bg-white elevation-0"
             :href="`#/studio/kyb-webpage-generator/${appId()}`"
           >
             Set Up Business Verifier
-          </v-btn>
+          </v-btn> -->
+          <a :href="`#/studio/kyb-webpage-generator/${appId()}`" class="step-action-link d-inline-flex align-center x-small">
+            Set Up Business Verifier Page →
+          </a>
         </div>
 
         <!-- Case Studies Card -->
@@ -118,8 +147,8 @@
           <p class="x-small text-muted mb-3">
             Discover how companies streamline onboarding with Hypersign.
           </p>
-          <a href="https://www.hypersign.id/blogs" target="_blank" class="step-action-link d-inline-flex align-center x-small">
-            Read Success Stories <v-icon x-small color="primary" class="ml-1">mdi-open-in-new</v-icon>
+          <a href="https://hypersign.id/case-studies/" target="_blank" class="step-action-link d-inline-flex align-center x-small">
+            Read Case Studies <v-icon x-small color="primary" class="ml-1">mdi-open-in-new</v-icon>
           </a>
         </div>
       </v-col>
@@ -129,51 +158,60 @@
 
 <script>
 import { mapMutations, mapGetters } from "vuex";
+import config from "../config";
+import PromotionBanner from "../components/credit/promotion/PromotionBanner.vue";
 
 export default {
   name: "GettingStarted",
+  components: { PromotionBanner },
   data() {
     return {
       guideItems: [
         {
-          title: "Understand Hypersign Basics",
-          icon: "mdi-book-open-page-variant-outline",
-          description:
-            "Start by learning how Hypersign ID works — from identity capture to verification and issuance. This guide explains each component and how it ensures secure, compliant onboarding.",
-          link: "https://docs.hypersign.id/hypersign-kyc/introduction",
-          openInNewTab: true,
-        },
-        {
-          title: "Configure Your ID Widget",
-          icon: "mdi-cog-outline",
-          description:
-            "Set up your ID widget according to your needs — choose between liveliness checks, ID document verification, and consent capture. You’ll also learn how to customize branding and themes.",
-          link: "https://docs.hypersign.id/hypersign-kyc/integrations/widget-configuration",
-          openInNewTab: true,
-        },
-        {
-          title: "Create Your Custom ID Verifier Page",
+          title: "Try the Magic Link",
           icon: "mdi-web-check",
           description:
-            "Quickly test your ID verification flow by creating a Custom Verifier page. Just add a title, description, and theme — and you’ll get a sharable KYC URL to test the end-to-end verification process with sample users.",
+            "Create a branded, hosted KYC page and test your verification flow instantly. No integration or coding required.",
           link: `#/studio/kyc-webpage-generator/${this.appId()}`, 
-          anchorText: "Go to ID Verifier Setup",
+          anchorText: "Create your magic link →",
+          badges: ["Product Managers", "Business Owners"],
           openInNewTab: false,
         },
         {
-          title: "Integrate into Your App",
+          title: "Choose Your Integration Mode",
           icon: "mdi-code-tags",
           description:
-            "Developers can embed the ID widget directly into their web or mobile apps. Learn how to authenticate via backend APIs, generate session IDs, prepare the widget URL, and handle verification events.",
-          link: "https://docs.hypersign.id/hypersign-kyc/kyc-widget/integrations",
+            "Embed our ID Widget or integrate KYC APIs to bring identity verification directly into your application.",
+          link: "https://docs.hypersign.id/hypersign-id/tutorials/how-to-integrate-hypersign-id-widget-in-your-app",
+          anchorText: "Explore integrations ↗",
+          badges: ["Developers", "Engineers"],
           openInNewTab: true,
         },
         {
-          title: "Go Live",
+          title: "Invite Your Team",
+          icon: "mdi-account-multiple-plus",
+          description:
+            "Add your developers, compliance team, and collaborators to your workspace to manage onboarding together.",
+          link: `#/studio/settings?ref=members`, 
+          anchorText: "Manage your team →",
+          openInNewTab: false,
+        },
+        {
+          title: "Ready for Production?",
           icon: "mdi-rocket-launch-outline",
           description:
-            "Once you’re satisfied with testing, verify your domain and switch from the Dev to Production environment. This step ensures real user verification in a secure, compliant setting.",
-          link: "https://docs.hypersign.id/hypersign-kyc/integrations/environments",
+            "Once you’re satisfied with testing, complete the go-live checklist: verify your domain, turn on MFA and verify your company. Then switch to Production to start verifying real users.",
+          link: `#/studio/service-config/${this.appId()}?tab=go-live`,
+          anchorText: "Get production access →",
+          openInNewTab: false,
+        },
+        {
+          title: "Need Help?",
+          icon: "mdi-email-outline",
+          description:
+            "Get expert guidance on setup, integration, or compliance. Our team is here to help you get started.",
+          link: `mailto:${config.app.supportEmails}`,
+          anchorText: "Contact support ↗",
           openInNewTab: true,
         },
       ]
@@ -183,7 +221,10 @@ export default {
     this.updateSideNavStatus(true);
   },
   computed: {
-    ...mapGetters('mainStore', ['getSelectedService'])
+    ...mapGetters('mainStore', ['getSelectedService']),
+    supportMailto() {
+      return `mailto:${config.app.supportEmails}`;
+    }
   },
   methods: {
     // eslint-disable-next-line no-undef

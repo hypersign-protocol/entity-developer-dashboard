@@ -9,7 +9,6 @@ import 'vue-sidebar-menu/dist/vue-sidebar-menu.css'
 import 'bootstrap/dist/css/bootstrap.css'
 import 'bootstrap-vue/dist/bootstrap-vue.css'
 import "@mdi/font/css/materialdesignicons.css";
-import "@mdi/light-font/css/materialdesignicons-light.css";
 import './assets/css/gblStyle.css';
 import store from './store';
 import HfButtons from './components/element/HfButtons.vue'
@@ -27,6 +26,10 @@ Vue.use(BootstrapVueIcons);
 Vue.use(Notifications)
 Vue.config.devtools = true;
 Vue.prototype.$config = config
+// $can(service, access): whether the signed-in user may do something. Always true in your own
+// account; in a team account it follows the role (see utils/permissions.js). Used to hide
+// actions a teammate can't use; the backend still enforces every one of them.
+Vue.prototype.$can = (service, access) => store.getters['mainStore/hasAccess'](service, access)
 Vue.component("loadIng", LoadIng);
 Vue.component("hf-buttons", HfButtons);
 Vue.component("hf-upgrade-plan", HFUpgradePlan)

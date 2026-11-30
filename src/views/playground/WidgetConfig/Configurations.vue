@@ -5,20 +5,22 @@
     <template v-else>
       <div class="page-header">
         <div>
-          <h3>Widget Configurations</h3>
-          <p>Create and manage widget configurations for your verification use cases.</p>
+          <h4 class="font-weight-bold mb-0">Widget Configurations</h4>
+          <p class="text-subtitle-2 text-muted">Create and manage widget configurations for your verification use cases</p>
         </div>
         <div class="header-actions">
-          <HfButtons name="New Configuration" iconClass="mdi mdi-plus" @executeAction="createConfiguration" />
+          <HfButtons v-if="$can('CAVACH_API', 'WRITE_WIDGET_CONFIG')" name="New Configuration" variant="primary" iconClass="mdi mdi-plus" @executeAction="createConfiguration" />
         </div>
       </div>
 
-      <div v-if="!isLoading && widgetConfigs.length === 0" class="empty-state">
-        <v-icon size="48" color="#94a3b8">mdi-widgets-outline</v-icon>
-        <h5>No widget configurations found</h5>
-        <p>Create your first configuration to get started.</p>
-        <HfButtons name="New Configuration" iconClass="mdi mdi-plus" @executeAction="createConfiguration" />
-      </div>
+      <empty-container
+        v-if="!isLoading && widgetConfigs.length === 0"
+        title="No Widget Configuration Found"
+        icon="mdi mdi-widgets-outline"
+        description="Create your first configuration to get started."
+      >
+        <HfButtons v-if="$can('CAVACH_API', 'WRITE_WIDGET_CONFIG')" name="New Configuration" variant="primary" iconClass="mdi mdi-plus" @executeAction="createConfiguration" />
+      </empty-container>
 
       <div v-else class="table-shell">
         <b-table :items="widgetConfigs" :fields="tableFields" responsive show-empty class="configuration-table">
@@ -54,15 +56,13 @@
             </div>
           </template>
           <template #cell(actions)="{ item }">
-            <b-button variant="outline-secondary" size="sm" @click="viewConfiguration(item)">
-              <v-icon x-small>mdi-eye-outline</v-icon> View
-            </b-button>
+            <HfButtons name="View" size="sm" iconClass="mdi mdi-eye-outline" @executeAction="viewConfiguration(item)" />
             <b-dropdown right no-caret size="sm" variant="link" boundary="viewport" toggle-class="action-menu" menu-class="configuration-actions-menu" class="configuration-actions ml-1">
               <template #button-content><v-icon small>mdi-dots-vertical</v-icon></template>
               <b-dropdown-item @click="viewConfiguration(item)"><v-icon small>mdi-pencil-outline</v-icon> Edit</b-dropdown-item>
-              <b-dropdown-item v-if="!item.isDefault" @click="setDefaultConfiguration(item)"><v-icon small>mdi-star-outline</v-icon> Set as default</b-dropdown-item>
-              <b-dropdown-divider v-if="!item.isDefault" />
-              <b-dropdown-item v-if="!item.isDefault" class="delete-action" @click="removeConfiguration(item)"><v-icon small>mdi-trash-can-outline</v-icon> Delete</b-dropdown-item>
+              <b-dropdown-item v-if="!item.isDefault && $can('CAVACH_API', 'UPDATE_WIDGET_CONFIG')" @click="setDefaultConfiguration(item)"><v-icon small>mdi-star-outline</v-icon> Set as default</b-dropdown-item>
+              <b-dropdown-divider v-if="!item.isDefault && $can('CAVACH_API', 'DELETE_WIDGET_CONFIG')" />
+              <b-dropdown-item v-if="!item.isDefault && $can('CAVACH_API', 'DELETE_WIDGET_CONFIG')" class="delete-action" @click="removeConfiguration(item)"><v-icon small>mdi-trash-can-outline</v-icon> Delete</b-dropdown-item>
             </b-dropdown>
           </template>
         </b-table>
@@ -279,7 +279,8 @@ export default {
 .feature-list { gap: 9px; }
 .feature-icon, .feature-more { align-items: center; background: #f8fafc; border: 1px solid #e5eaf1; border-radius: 7px; display: inline-flex; height: 34px; justify-content: center; width: 34px; }
 .feature-more { color: #475569; font-size: 11px; }
-.table-shell { border: 1px solid #dfe6ef; border-radius: 8px; overflow: hidden; }
+/* Same table design as the API Transactions page */
+.table-shell { background: #fff; border: 1px solid #dbe3ef; border-radius: 10px; overflow: hidden; }
 .configuration-table { margin: 0; min-width: 840px; table-layout: fixed; }
 .table-identity { gap: 12px; min-width: 260px; }
 .widget-config-id {
@@ -288,7 +289,7 @@ export default {
   border: 0;
   color: #475569;
   display: inline-flex;
-  font-family: monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
   gap: 8px;
   max-width: 260px;
@@ -302,11 +303,22 @@ export default {
 .compact { min-width: 0; }
 .list-footer { color: #64748b; font-size: 12px; justify-content: space-between; padding: 18px 2px 0; }
 .list-footer .pagination { margin: 0; }
-.empty-state { border: 1px dashed #cbd5e1; border-radius: 8px; padding: 70px 20px; text-align: center; }
-.empty-state h5 { border: 0; color: #334155; line-height: normal; margin: 14px 0 6px; }
-.empty-state p { color: #64748b; }
-::v-deep(.configuration-table thead th) { background: #f8fafc; border-bottom: 1px solid #dfe6ef; color: #64748b; font-size: 11px; padding: 16px; text-transform: uppercase; }
-::v-deep(.configuration-table td) { color: #475569; padding: 16px; vertical-align: middle; }
+::v-deep(.configuration-table thead th) {
+  background: #f8fafc;
+  border-bottom: 1px solid #e5e7eb;
+  border-top: 0;
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 10px 14px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+::v-deep(.configuration-table td) { border-bottom: 1px solid #f1f5f9; border-top: 0; color: #1f2937; font-size: 13px; padding: 12px 14px; vertical-align: middle; }
+::v-deep(.configuration-table tbody tr) { transition: background-color 0.1s ease; }
+::v-deep(.configuration-table tbody tr:hover) { background: #f8fafc; }
+::v-deep(.configuration-table tbody tr:last-child td) { border-bottom: 0; }
 ::v-deep(.configuration-column) { width: 32%; }
 ::v-deep(.configuration-id-column) { width: 28%; }
 ::v-deep(.features-column) { width: 25%; }

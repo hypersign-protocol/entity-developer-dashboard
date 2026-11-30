@@ -57,12 +57,14 @@
 }
 
 /* Link Display Styles */
+
+/* Link Display Styles */
 .link-display {
   display: flex;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  background-color: #f8f9fa;
+  background-color: #f1f3f4;
   border: 1px solid #e9ecef;
   border-radius: 4px;
   margin-bottom: 0;
@@ -72,8 +74,10 @@
 .link-text {
   flex: 1;
   font-family: 'Courier New', monospace;
-  font-size: 12px;
-  color: #495057;
+  font-size: 15px;
+  font-weight: 500;
+  color: #202124;
+  letter-spacing: 0.2px;
   word-break: break-all;
 }
 
@@ -122,26 +126,7 @@
   margin-bottom: 12px;
 }
 
-.form-control {
-  width: 100%;
-  padding: 6px 8px;
-  border: 1px solid #ced4da;
-  border-radius: 4px;
-  font-size: 13px;
-  height: 32px;
-}
-
-.form-control:focus {
-  border-color: #667eea;
-  outline: none;
-  box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.25);
-}
-
-textarea.form-control {
-  height: auto;
-  min-height: 50px;
-  resize: vertical;
-}
+/* .form-control is styled globally (src/assets/css/gblStyle.css) */
 
 .form-check {
   margin-bottom: 6px;
@@ -1029,15 +1014,20 @@ textarea.form-control {
         <h4 class="font-weight-bold mb-0">Business Verifier Page Configuration</h4>
         <p class="text-subtitle-2 text-muted">Host a landing page for Business Entity verification</p>
       </v-col>
-      <v-col>
-        <HfButtons name="Save Configuration" @executeAction="saveConfiguration()" v-if="!this.kybWebpageConfigTemp._id"
-          style="float:right"></HfButtons>
-        <div v-else>
-          <b-button variant="link" class="danger" @click="openDeleteModal()" style="float:right;"
-            title="Delete Configuration"><i class="fa fa-trash"></i></b-button>
-          <HfButtons name="Update Configuration" @executeAction="updateConfiguration()" style="float:right" class="mx-1">
-          </HfButtons>
-        </div>
+      <v-col class="hf-btn-group">
+        <HfButtons
+          v-if="kybWebpageConfigTemp._id"
+          title="Delete configuration"
+          variant="danger-outline"
+          iconClass="mdi mdi-trash-can-outline"
+          @executeAction="openDeleteModal()"
+        />
+        <HfButtons
+          variant="primary"
+          iconClass="mdi mdi-content-save-outline"
+          :name="kybWebpageConfigTemp._id ? 'Update Configuration' : 'Save Configuration'"
+          @executeAction="kybWebpageConfigTemp._id ? updateConfiguration() : saveConfiguration()"
+        />
       </v-col>
     </v-row>
 

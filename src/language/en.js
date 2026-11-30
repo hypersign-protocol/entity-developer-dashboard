@@ -4,17 +4,18 @@ export const NAV = {
         TITLE: "User",
         USERS: "Verifications",
         USER_ANALYTICS: "Analytics",
-        KYC_WIDGET: "Widget",
+        KYC_WIDGET: "Widget Config",
     },
     BUSINESS_VERIFICATION: {
         TITLE: "Business",
         BUSINESSES: "Verifications",
-        KYB_WIDGET: "Widget",
+        KYB_WIDGET: "Widget Config",
     },
     DEVELOPERS_HUB: {
         TITLE: "Developer Hub",
         API_KEY: "API Keys",
         WEBHOOK: "Webhooks",
+        TRANSACTIONS: "API Transactions",
         SERVICE_CONFIGURATION: "App Config",
     },
     SOLUTIONS: {
