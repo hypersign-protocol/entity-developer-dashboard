@@ -1,12 +1,13 @@
 # Changelog
 
 ## [Unreleased]
-## [3.18.1] - 2026-11-25
+
+## [3.18.1] - 2026-11-30
 
 ### Fixed
+
 - Company approve and reject actions now use the dedicated `PATCH /api/v1/e-kyb/verification/company/:id/status` endpoint, include rejection reasons and dashboard credentials, and no longer send the SSI access token.
 - Team role presets and permission groups now expose `READ_SESSION`, `WRITE_SESSION_DECISION`, and `DELETE_WIDGET_CONFIG`, so the applicable session decision and widget configuration permissions can be assigned.
-
 
 ## [3.18.0] - 2026-11-11
 
@@ -46,30 +47,34 @@
 - Fixed popups on the Credentials page, where opening Send Credential also opened the other popups.
 - Fixed the schema picker in the presentation template form, which did not show up.
 - Changing the Issuer DID in App configuration now clears the verification method, so a method from the previous DID can't be saved with the new one.
+
 ## [3.17.0] - 2026-10-15
+
 ### Changed
 
-- Added new document type  `TaxRegistrationDocument`in kyb widget
+- Added new document type `TaxRegistrationDocument`in kyb widget
 - Made all document related field configurable
 - Added configurable company fields so businesses are asked to provide only the information selected for verification.
 - Made compliance check configurable
 - Approve and reject button is always visible
 
 ## [3.16.0] - 2026-10-09
+
 - Added Id service credit calculator
 
 ## [3.15.6] - 2026-10-2
 
 ### Changed
-- Made website mandatory field in onoarding form 
-- Added badges in getting started page 
-- Fixed loader design while login
 
+- Made website mandatory field in onoarding form
+- Added badges in getting started page
+- Fixed loader design while login
 
 ## [3.15.5] - 2026-10-1
 
 ### Changed
-- Updated text and action links of getting started page. 
+
+- Updated text and action links of getting started page.
 - Added ref=memebers to support direct rediction to the team mate tab in setting
 
 ## [3.15.4] - 2026-09-30
