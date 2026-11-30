@@ -670,7 +670,7 @@ export default {
       errorMessage:"",
       selectedCredential:"",
       currentPage: 1,
-      pageLimit: 50,
+      pageLimit: 10,
       didPageLimit: 10,
       didPageCursor: 1,
       isLoadingDIDPage: false,

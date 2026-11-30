@@ -2,10 +2,13 @@
 
 ## [Unreleased]
 
+## [3.18.1] - 2026-11-30
+
 ### Changed
 
 - DID lists on the DID, schema, credential, and app issuer configuration screens now load 10 at a time as users scroll. DID documents are resolved on demand and cached by SSI service to reduce resolve request bursts and prevent DID data from different services from mixing.
 - The schema page now displays 10 schemas per page and resolves only the selected page. The credential schema picker loads schemas as the user scrolls and resolves a schema only after selection, reusing its cached document when available.
+- The credential page now fetches 10 credentials per page and resolves them sequentially to reduce request bursts.
 
 ## [3.18.1] - 2026-11-30
 

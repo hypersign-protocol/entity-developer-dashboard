@@ -4016,92 +4016,44 @@ const mainStore = {
 
         // credential 
         // eslint-disable-next-line
-        fetchCredentialList({ commit, getters, dispatch }, payload = {}) {
-            return new Promise(function (resolve, reject) {
-                {
-                    let tenantUrl = ''
-                    let accessToken = ""
-                    let serviceId = ''
-                    let page = 1
-                    let limit = 20
-                    if (payload && payload.tenantUrl && payload.accessToken) {
-                        tenantUrl = payload.tenantUrl
-                        accessToken = payload.accessToken
-                        serviceId = payload.appId
-                    } else if (getters.getSelectedService && getters.getSelectedService.tenantUrl && getters.getSelectedService.access_token) {
-                        tenantUrl = getters.getSelectedService.tenantUrl;
-                        accessToken = getters.getSelectedService.access_token
-                        serviceId = getters.getSelectedService.appId
-                    } else {
-                        return reject(new Error('Tenant url is null or empty, service is not selected'))
-                    }
+        async fetchCredentialList({ commit, getters, dispatch }, payload = {}) {
+            const selected = getters.getSelectedService;
+            const tenantUrl = payload.tenantUrl || selected?.tenantUrl;
+            const accessToken = payload.accessToken || selected?.access_token;
+            const serviceId = payload.appId || selected?.appId;
+            if (!tenantUrl || !accessToken) throw new Error('Tenant url is null or empty, service is not selected');
 
-                    if (payload && payload.page && payload.limit) {
-                        page = payload.page
-                        limit = payload.limit
-                    }
-                    dispatch('getValidToken', {
-                        serviceId: serviceId,
-                        grant_type: config.GRANT_TYPES_ENUM.SSI_API,
-                        tokenStorageKey: "access_token",
-                        token: accessToken
+            const page = Math.max(1, Number(payload.page) || 1);
+            const limit = 10;
+            const token = await dispatch('getValidToken', {
+                serviceId,
+                grant_type: config.GRANT_TYPES_ENUM.SSI_API,
+                tokenStorageKey: 'access_token',
+                token: accessToken
+            });
+            const url = `${sanitizeUrl(tenantUrl)}/api/v1/credential?page=${page}&limit=${limit}`;
+            const response = await fetch(url, {
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, Origin: '*' }
+            });
+            const json = await response.json();
+            if (!response.ok || json?.error) throw new Error(json?.message?.[0] || json?.message || 'Could not fetch credentials for this service');
 
-                    }).then((token) => {
-                        const url = `${sanitizeUrl(tenantUrl)}/api/v1/credential?page=${page}&limit=${limit}`;
-                        // const url = `${sanitizeUrl('http://localhost:3008')}/api/v1/credential?page=${page}&limit=${limit}`;
-                        const options = {
-                            method: "GET",
-                            headers: {
-                                "Content-Type": "application/json",
-                                "Authorization": `Bearer ${token}`,
-                                "Origin": '*'
-                            }
-                        }
+            const credentials = json?.data || [];
+            const credentialList = credentials.map(item => ({
+                id: item.credentialId,
+                createdAt: item.createdAt,
+                credentialDocument: {},
+                credentialStatus: {},
+                credentialMetadata: {},
+                status: ''
+            }));
+            commit('setCredentialList', { credentialList, totalCount: Number(json.totalCount) || 0 });
 
-                        return fetch(url, {
-                            headers: options.headers
-                        })
-                    })
-                        .then(response => response.json())
-                        .then(json => {
-                            if (json) {
-                                if (json.error) {
-                                    reject(new Error(json.message[0]))
-                                }
-                                if (json.data.length > 0) {
-                                    const payload = json.data.map(x => {
-                                        return {
-                                            id: x.credentialId,
-                                            createdAt: x.createdAt,
-                                            credentialDocument: {},
-                                            credentialStatus: {},
-                                            credentialMetadata: {},
-                                            status: ""
-                                        }
-                                    })
-
-                                    if (getters.getSelectedService) {
-                                        json.data.map(x => {
-                                            dispatch('resolveCredential', { credentialId: x.credentialId })
-                                        })
-                                        commit('setCredentialList', { credentialList: payload, totalCount: json.totalCount })
-                                    }
-
-                                    resolve(json.data)
-                                } else {
-                                    resolve({ credentialList: [], totalCount: 0 })
-                                    commit('setCredentialList', { credentialList: [], totalCount: 0 })
-                                }
-                            } else {
-                                reject(new Error('Could not fetch DID for this service'))
-                            }
-
-                        }).catch(e => {
-                            reject(e)
-                        })
-                }
-            })
-
+            // Resolve this page sequentially to avoid a burst of credential detail requests.
+            for (const credential of credentials) {
+                await dispatch('resolveCredential', { credentialId: credential.credentialId });
+            }
+            return credentials;
         },
 
 
