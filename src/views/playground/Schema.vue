@@ -292,7 +292,7 @@
           </thead>
 
           <tbody>
-            <tr v-for="row in schemaList" :key="row._id">
+            <tr v-for="row in visibleSchemaList" :key="row.id">
               <td>
                 <div v-if="row.id" @click="copyToClip(row.id, 'Schema Id')">
                   <a :href="`${$config.explorer.BASE_URL}/identity/${row.id}`" target="_blank">{{ row.id ?
@@ -347,6 +347,11 @@
         </table>
         <!-- <button  @click="fetchSchemasPrev()" class="btn btn-outline-warning btn-sm">Prev</button> 
         <button class="btn btn-outline-warning btn-sm"  @click="fetchSchemasNext()"  > Next </button> -->
+      </div>
+    </div>
+    <div class="row mt-2" v-if="!accessDenied && schemaTotalCount > schemaPageLimit">
+      <div class="col-md-12 d-flex justify-content-center align-items-center">
+        <PagiNation :pagesCount="Math.ceil(schemaTotalCount / schemaPageLimit)" @event-page-number="loadSchemaPage" />
       </div>
     </div>
 
@@ -418,16 +423,18 @@ import { isValidURL, isEmpty, ifSpaceExists, isValidSchemaAttrName } from '../..
 import message from '../../mixins/messages'
 import { mapGetters, mapState, mapActions, mapMutations } from "vuex";
 import AccessDenied from '../AccessDenied.vue';
+import PagiNation from '../../components/Pagination.vue';
 import { isAccessDeniedError } from '../../utils/accessDenied';
 
 export default {
   name: "SchemaS",
-  components: { HfPopUp, StudioSideBar, HfButtons, HfSelectDropDown, HfSelect, ToolTip, AccessDenied },
+  components: { HfPopUp, StudioSideBar, HfButtons, HfSelectDropDown, HfSelect, ToolTip, AccessDenied, PagiNation },
   computed: {
     ...mapState({
       schemaList: state => state.mainStore.schemaList,
       didList: state => state.mainStore.didList,
       didPaginationByService: state => state.mainStore.didPaginationByService,
+      schemaPaginationByService: state => state.mainStore.schemaPaginationByService,
       containerShift: state => state.playgroundStore.containerShift,
       selectedOrgDid: state => state.playgroundStore.selectedOrgDid
     }),
@@ -436,6 +443,14 @@ export default {
     didTotalCount() {
       const key = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
       return this.didPaginationByService[key]?.totalCount || 0;
+    },
+    schemaTotalCount() {
+      const key = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
+      return this.schemaPaginationByService?.[key]?.totalCount || 0;
+    },
+    visibleSchemaList() {
+      const start = (this.schemaPage - 1) * this.schemaPageLimit;
+      return this.schemaList.slice(start, start + this.schemaPageLimit);
     },
     isContainerShift() {
       return this.containerShift
@@ -506,6 +521,8 @@ export default {
       didPageLimit: 10,
       didPageCursor: 1,
       isLoadingDIDPage: false,
+      schemaPageLimit: 10,
+      schemaPage: 1,
       accessDenied: false,
       accessDeniedMsg: '',
       QrData: {
@@ -527,7 +544,7 @@ export default {
       this.updateSideNavStatus(true)
 
       this.isLoading = true
-      await this.fetchSchemaList();
+      await this.fetchSchemaList({ page: 1, limit: this.schemaPageLimit, resolve: true });
       await this.fetchDIDsForAService({ page: 1, limit: this.didPageLimit });
       this.didPageCursor = 1;
       this.isLoading = false
@@ -567,6 +584,17 @@ export default {
         this.handleApiError(e, 'GET');
       } finally {
         this.isLoadingDIDPage = false;
+      }
+    },
+    async loadSchemaPage(page) {
+      this.schemaPage = page;
+      this.isLoading = true;
+      try {
+        await this.fetchSchemaList({ page, limit: this.schemaPageLimit, resolve: true });
+      } catch (e) {
+        this.handleApiError(e, 'GET');
+      } finally {
+        this.isLoading = false;
       }
     },
     viewSchemaDocument(data) {

@@ -203,17 +203,17 @@ h5 span {
                   <tool-tip infoMessage="Select Schema to issue credential"></tool-tip>
                   <label for="forselectschema"><strong>SchemaId<span style="color: red">*</span>:</strong></label>
 
-                  <input list="schema" class="custom-select custom-select custom-select-md form-control"
-                    placeholder="Enter a SchemaId" v-model="selectedSchema"
-                    @input="debouncedSchemaChange(selectedSchema)"
-                     />
-                  <datalist id="schema">
-                    <option v-for="schema in schemaIdsList" :key="schema.value"
-                     :value="schema.value"
-                      class="form-control">
-                      {{ schema.text }}
-                    </option>
-                  </datalist>
+                  <HfSelect
+                    id="credential-schema"
+                    v-model="selectedSchema"
+                    :options="schemaSelectOptions"
+                    placeholder="Enter or select a schema"
+                    :has-more="schemaList.length < schemaTotalCount"
+                    :scroll-only="true"
+                    :loading="isLoadingSchemaPage"
+                    @load-more="loadMoreSchemas"
+                    @change="onSchemaSelected"
+                  />
                   <!-- <span
                       class="goschema"
                       v-if="selectOptions.length === 1"
@@ -481,12 +481,12 @@ h5 span {
 import fetch from "node-fetch";
 import UtilsMixin from "../../mixins/utils";
 import HfPopUp from "../../components/element/hfPopup.vue";
+import HfSelect from "../../components/element/HfSelect.vue";
 import StudioSideBar from "../../components/element/StudioSideBar.vue";
 import HfButtons from "../../components/element/HfButtons.vue";
 import EventBus from "../../eventbus";
 import ToolTip from "../../components/element/ToolTip.vue";
 import PagiNation from '../../components/Pagination.vue';
-import HfSelect from '../../components/element/HfSelect.vue';
 import AccessDenied from '../AccessDenied.vue';
 import {
   isEmpty,
@@ -532,6 +532,8 @@ export default {
     ...mapState({
       totalCredentialCount: state => state.mainStore.totalCredentialCount,
       schemaList: state => state.mainStore.schemaList,
+      schemaPaginationByService: state => state.mainStore.schemaPaginationByService,
+      schemaListsByService: state => state.mainStore.schemaListsByService,
       credentialList: state => state.mainStore.credentialList,
       didList: state => state.mainStore.didList,
       didPaginationByService: state => state.mainStore.didPaginationByService,
@@ -543,6 +545,18 @@ export default {
     didTotalCount() {
       const key = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
       return this.didPaginationByService?.[key]?.totalCount || 0;
+    },
+    schemaTotalCount() {
+      const key = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
+      return this.schemaPaginationByService?.[key]?.totalCount || 0;
+    },
+    schemaSelectOptions() {
+      return this.schemaList.filter(schema => schema.id).map(schema => ({
+        value: schema.id,
+        text: schema.schemaDocument?.name
+          ? `${schema.schemaDocument.name} {${UtilsMixin.methods.truncate(schema.id, 60)}}`
+          : schema.id
+      }));
     },
     associatedSSIServiceDIDs() {
       return this.didList.map(x => x.name ? `${x.name} | ${x.did}` : x.did)
@@ -660,30 +674,12 @@ export default {
       didPageLimit: 10,
       didPageCursor: 1,
       isLoadingDIDPage: false,
+      schemaPageLimit: 10,
+      schemaPageCursor: 1,
+      isLoadingSchemaPage: false,
     };
   },
-    async mounted() {
-    try {
-     const schemaIds=this.schemaList.map(schema=>{
-        if(schema.id&&schema.id!==undefined && schema.status === 'Registered'){
-          return {
-            text:schema.schemaDocument.name + " "+ `{${UtilsMixin.methods.truncate(schema.id, 60)}}`,
-            value:schema.id
-        }
-        }
-        else{
-          return null
-        }
-      })
-      this.schemaIdsList = schemaIds.filter(x => x)
-      this.schemaIdsList.unshift({ value: null, text: "Please select a schema" })
-      return this.schemaIdsList;
-    } catch (error) {
-      return this.notifyErr(error.message)
-    }
-  },
   async created() {
-      this.debouncedSchemaChange = this.debounce(this.OnSchemaSelectDropDownChange, 400);
       // const usrStr = localStorage.getItem("user");
       this.user = this.getUserDetails;
       this.updateSideNavStatus(true);
@@ -735,11 +731,30 @@ export default {
         this.isLoadingDIDPage = false;
       }
     },
+    async loadMoreSchemas() {
+      if (this.isLoadingSchemaPage || this.schemaList.length >= this.schemaTotalCount) return;
+      this.isLoadingSchemaPage = true;
+      const nextPage = this.schemaPageCursor + 1;
+      try {
+        await this.fetchSchemaList({ page: nextPage, limit: this.schemaPageLimit, useCache: true });
+        this.schemaPageCursor = nextPage;
+      } catch (e) {
+        this.handleApiError(e, 'GET');
+      } finally {
+        this.isLoadingSchemaPage = false;
+      }
+    },
+    async onSchemaSelected(schemaId) {
+      this.selectedSchema = schemaId;
+      await this.OnSchemaSelectDropDownChange(schemaId);
+    },
     async initComponent(){
       try {
       this.isLoading = true;
       await this.fetchDIDsForAService({ page: 1, limit: this.didPageLimit });
       this.didPageCursor = Math.max(1, Math.ceil(this.didList.length / this.didPageLimit));
+      await this.fetchSchemaList({ page: 1, limit: this.schemaPageLimit, useCache: true });
+      this.schemaPageCursor = Math.max(1, Math.ceil(this.schemaList.length / this.schemaPageLimit));
       await this.fetchCredentialList({ page: this.currentPage, limit: this.pageLimit });
       this.isLoading = false
     } catch (e) {
@@ -1216,8 +1231,17 @@ export default {
         if (event) {
           this.issueCredAttributes = [];
           this.isLoading = true;
-          let selectedSchemas = await this.resolveSchema(event);
+          const serviceKey = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
+          let selectedSchemas = Object.values(this.schemaListsByService?.[serviceKey] || {})
+            .flat().find(schema => schema.id === event && schema.schemaDocument?.schema);
+          if (!selectedSchemas) selectedSchemas = await this.resolveSchema(event);
           if(selectedSchemas && selectedSchemas?.schemaDocument && selectedSchemas?.schemaDocument?.schema){
+            if (selectedSchemas.status !== 'Registered') {
+              this.issueCredAttributes = [];
+              this.isLoading = false;
+              this.notifyErr('Select a registered schema to issue a credential.');
+              return;
+            }
             const schemaMap = selectedSchemas.schemaDocument.schema.properties;
             const requiredFields = selectedSchemas.schemaDocument.schema.required;
             this.issueCredentialType = selectedSchemas.schemaDocument.name;
