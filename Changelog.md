@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- DID lists on the DID, schema, credential, and app issuer configuration screens now load 10 at a time as users scroll. DID documents are resolved on demand and cached by SSI service to reduce resolve request bursts and prevent DID data from different services from mixing.
+
 ## [3.18.1] - 2026-11-30
 
 ### Fixed

@@ -124,24 +124,18 @@ h5 span {
             <div class="" v-if="isEdit === false">
               <tool-tip infoMessage="Enter DID to whome you are issuing credential"></tool-tip>
               <label for="fordid"><strong>Subject DID<span style="color: red">*</span>:</strong></label>
-              <div class="input-group mb-3">
-                <!-- <input type="text" class="form-control" placeholder="did:hid:123123123123" v-model="holderDid" /> -->
-                <input
-                    list="subjectDidList"
-                    id="fordid"
-                    class="custom-select custom-select-md form-control"
-                    placeholder="Enter or select a DID"
-                    v-model="holderDid"
-                  />
-                <datalist id="subjectDidList" v-if="associatedSSIServiceDIDs && associatedSSIServiceDIDs.length > 0">
-                  <option
-                    v-for="did in associatedSSIServiceDIDs"
-                    :value="did.includes('|') ? did.split('|')[1].trim() : did.trim()"
-                    :key="did"
-                  >
-                    {{ did }}
-                  </option>
-                </datalist>
+              <div class="mb-3">
+                <HfSelect
+                  id="fordid"
+                  v-model="holderDid"
+                  :options="associatedSSIServiceDIDOptions"
+                  placeholder="Enter or select a DID"
+                  :allow-custom="true"
+                  :has-more="didList.length < didTotalCount"
+                  :scroll-only="true"
+                  :loading="isLoadingDIDPage"
+                  @load-more="loadMoreDIDs"
+                />
                 <!-- <div
                         class="input-group-append"
                         @click="getSelfDIDAsSubject()"
@@ -167,12 +161,17 @@ h5 span {
                   <tool-tip infoMessage="Select issuer DID who will be author of this schema"></tool-tip>
                   <label for="selectService"><strong>Select Issuer DID<span style="color: red">*</span>:
                     </strong></label>
-                  <select class="custom-select" id="selectService" v-model="issuerDid" @change="resolveDid($event)">
-                    <option value="">Select a DID</option>
-                    <option v-for="did in associatedSSIServiceDIDs"  :value="did.includes('|') ? did.split('|')[1].trim() : did.trim()" :key="did">
-                      {{ did }}
-                    </option>
-                  </select>
+                  <HfSelect
+                    id="credential-issuer-did"
+                    v-model="issuerDid"
+                    :options="associatedSSIServiceDIDOptions"
+                    placeholder="Select a DID"
+                    :has-more="didList.length < didTotalCount"
+                    :scroll-only="true"
+                    :loading="isLoadingDIDPage"
+                    @load-more="loadMoreDIDs"
+                    @change="resolveDid"
+                  />
                 </div>
 
                 <div class="" v-if="issuerDid">
@@ -487,6 +486,7 @@ import HfButtons from "../../components/element/HfButtons.vue";
 import EventBus from "../../eventbus";
 import ToolTip from "../../components/element/ToolTip.vue";
 import PagiNation from '../../components/Pagination.vue';
+import HfSelect from '../../components/element/HfSelect.vue';
 import AccessDenied from '../AccessDenied.vue';
 import {
   isEmpty,
@@ -507,6 +507,7 @@ export default {
     HfButtons,
     ToolTip,
     PagiNation,
+    HfSelect,
     // Datepicker,
     VueQr,
     AccessDenied
@@ -533,12 +534,21 @@ export default {
       schemaList: state => state.mainStore.schemaList,
       credentialList: state => state.mainStore.credentialList,
       didList: state => state.mainStore.didList,
+      didPaginationByService: state => state.mainStore.didPaginationByService,
       vcList: (state) => state.playgroundStore.vcList,
       containerShift: (state) => state.playgroundStore.containerShift,
       selectedOrgDid: (state) => state.playgroundStore.selectedOrgDid,
     }),
+    ...mapGetters('mainStore', ['getSelectedService']),
+    didTotalCount() {
+      const key = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
+      return this.didPaginationByService?.[key]?.totalCount || 0;
+    },
     associatedSSIServiceDIDs() {
-      return this.didList.filter(x => x.status == 'Registered').map(x => x.name ? `${x.name} | ${x.did}` : x.did)
+      return this.didList.map(x => x.name ? `${x.name} | ${x.did}` : x.did)
+    },
+    associatedSSIServiceDIDOptions() {
+      return this.didList.map(x => ({ value: x.did, text: x.name ? `${x.name} | ${x.did}` : x.did }));
     },
     selectOptions() {
       return this.listOfAllSchemaOptions;
@@ -647,6 +657,9 @@ export default {
       selectedCredential:"",
       currentPage: 1,
       pageLimit: 50,
+      didPageLimit: 10,
+      didPageCursor: 1,
+      isLoadingDIDPage: false,
     };
   },
     async mounted() {
@@ -693,6 +706,7 @@ export default {
       'issueCredentialForAService',
       'updateCredentialForAService'
     ]),
+    ...mapActions('mainStore', ['fetchDIDsForAService', 'resolveDIDForAService']),
     ...mapMutations("mainStore", ['updateACredential']),
     ...mapActions("playgroundStore", [
       "upsertAcredentialAction",
@@ -708,9 +722,24 @@ export default {
       this.currentPage = pageNumber;
       this.initComponent();
     },
+    async loadMoreDIDs() {
+      if (this.isLoadingDIDPage || this.didList.length >= this.didTotalCount) return;
+      this.isLoadingDIDPage = true;
+      const nextPage = this.didPageCursor + 1;
+      try {
+        await this.fetchDIDsForAService({ page: nextPage, limit: this.didPageLimit });
+        this.didPageCursor = nextPage;
+      } catch (e) {
+        this.handleApiError(e, 'GET');
+      } finally {
+        this.isLoadingDIDPage = false;
+      }
+    },
     async initComponent(){
       try {
       this.isLoading = true;
+      await this.fetchDIDsForAService({ page: 1, limit: this.didPageLimit });
+      this.didPageCursor = Math.max(1, Math.ceil(this.didList.length / this.didPageLimit));
       await this.fetchCredentialList({ page: this.currentPage, limit: this.pageLimit });
       this.isLoading = false
     } catch (e) {
@@ -834,7 +863,14 @@ export default {
       this.issuerVerificationMethodId = ""
       const didDocId=event?.target?.value || event
       const did = didDocId?.trim()
-      const didDocument = this.didList.find(x => x.did == did)?.didDocument
+      let didEntry = this.didList.find(x => x.did === did);
+      try {
+        if (!didEntry?.didDocument?.verificationMethod) {
+          await this.resolveDIDForAService(did);
+          didEntry = this.didList.find(x => x.did === did);
+        }
+      } catch (e) { return this.notifyErr(e.message); }
+      const didDocument = didEntry?.didDocument
       this.issuerVerificationMethodIds = didDocument ? didDocument.verificationMethod : [];
     },
 

@@ -84,7 +84,7 @@
       </li>
       <li v-if="!filteredOptions.length && !loading" class="hs-note">{{ query ? 'No matches' : emptyText }}</li>
       <li v-if="loading" class="hs-note" role="status">Loading…</li>
-      <li v-else-if="hasMore" class="hs-more" @click="$emit('load-more')">Load more</li>
+      <li v-else-if="hasMore && !scrollOnly" class="hs-more" @click="$emit('load-more')">Load more</li>
     </ul>
   </div>
 </template>
@@ -100,7 +100,7 @@ let uid = 0;
  * - options: strings or { value, text, …anything else }; extra fields reach the `option` and
  *   `chip` slots (e.g. a flag). A selected value missing from `options` shows its raw value.
  * - Paging: pass `has-more` and `loading`, and load the next page on `load-more` (emitted near
- *   the end of the list, or from the "Load more" row).
+ *   the end of the scrollable list; the optional load-more row stays enabled by default).
  */
 export default {
   name: 'HfSelect',
@@ -114,6 +114,8 @@ export default {
     invalid: { type: Boolean, default: false },
     loading: { type: Boolean, default: false },
     hasMore: { type: Boolean, default: false },
+    allowCustom: { type: Boolean, default: false },
+    scrollOnly: { type: Boolean, default: false },
     emptyText: { type: String, default: 'No options' },
     id: { type: String, default: undefined },
     ariaLabel: { type: String, default: undefined },
@@ -220,6 +222,7 @@ export default {
     },
     onFocusOut(event) {
       if (!this.$refs.root.contains(event.relatedTarget)) {
+        if (this.allowCustom && this.query.trim()) this.emit(this.query.trim());
         this.closeMenu();
         this.$emit('blur');
       }
@@ -254,6 +257,19 @@ export default {
           this.moveActive(-1);
           break;
         case 'Enter':
+          if (this.allowCustom && this.query.trim()) {
+            const query = this.query.trim();
+            const exactOption = this.filteredOptions.find(option =>
+              option.text.toLowerCase() === query.toLowerCase()
+              || String(option.value).toLowerCase() === query.toLowerCase()
+            );
+            if (!exactOption) {
+              event.preventDefault();
+              this.emit(query);
+              this.closeMenu();
+              break;
+            }
+          }
           if (this.open && this.filteredOptions[this.activeIndex]) {
             event.preventDefault();
             this.choose(this.filteredOptions[this.activeIndex].value);
@@ -469,4 +485,5 @@ export default {
 }
 
 .hs-more:hover { background: #f1f5f9; }
+
 </style>

@@ -34,6 +34,8 @@ const mainStore = {
         totalUserCount: 0,
         selectedServiceId: "",
         didList: [],
+        didListsByService: {},
+        didPaginationByService: {},
         onchainconfigs: [],
         onChainConfig: {},
         isLoggedOut: false,
@@ -277,6 +279,8 @@ const mainStore = {
             state.totalUserCount = 0
             state.selectedServiceId = ""
             state.didList = []
+            state.didListsByService = {}
+            state.didPaginationByService = {}
             state.onchainconfigs = []
             state.onChainConfig = {}
             state.isLoggedOut = false
@@ -361,6 +365,35 @@ const mainStore = {
         setDIDList(state, payload) {
             state.didList = payload;
         },
+        cacheDIDPage(state, { serviceKey, page, limit, totalCount, dids }) {
+            const pages = state.didListsByService[serviceKey] || {};
+            const cachedByDid = new Map(Object.values(pages).flat().map(did => [did.did, did]));
+            const mergedDIDs = dids.map(did => {
+                const cached = cachedByDid.get(did.did);
+                return cached ? { ...did, ...cached } : did;
+            });
+            Vue.set(pages, page, mergedDIDs);
+            Vue.set(state.didListsByService, serviceKey, pages);
+            Vue.set(state.didPaginationByService, serviceKey, { page, limit, totalCount });
+            state.didList = Object.keys(pages).sort((a, b) => Number(a) - Number(b)).flatMap(key => pages[key]);
+        },
+        activateDIDService(state, serviceKey) {
+            const pages = state.didListsByService[serviceKey] || {};
+            state.didList = Object.keys(pages).sort((a, b) => Number(a) - Number(b)).flatMap(key => pages[key]);
+        },
+        cacheResolvedDIDDocument(state, { serviceKey, did, didDocument, name }) {
+            const pages = state.didListsByService[serviceKey] || {};
+            Object.keys(pages).forEach(page => {
+                const index = pages[page].findIndex(item => item.did === did);
+                if (index >= 0) Vue.set(pages[page], index, {
+                    ...pages[page][index], didDocument, ...(name ? { name } : {})
+                });
+            });
+            const index = state.didList.findIndex(item => item.did === did);
+            if (index >= 0) Vue.set(state.didList, index, {
+                ...state.didList[index], didDocument, ...(name ? { name } : {})
+            });
+        },
         setSchemaList(state, payload) {
             state.schemaList = payload;
         },
@@ -378,11 +411,19 @@ const mainStore = {
             state.credentialList.unshift(payload);
         },
         updateADID(state, payload) {
+            const { serviceKey, ...didPayload } = payload;
             let index = state.didList.findIndex(x => x.did === payload.did);
             if (index >= 0) {
-                Object.assign(state.didList[index], { ...payload });
+                Object.assign(state.didList[index], didPayload);
             } else {
-                state.didList.push(payload);
+                state.didList.push(didPayload);
+            }
+            if (serviceKey) {
+                const pages = state.didListsByService[serviceKey] || {};
+                Object.keys(pages).forEach(page => {
+                    const didIndex = pages[page].findIndex(x => x.did === payload.did);
+                    if (didIndex >= 0) Vue.set(pages[page], didIndex, { ...pages[page][didIndex], ...didPayload });
+                });
             }
         },
         updateASchema(state, payload) {
@@ -3068,86 +3109,56 @@ const mainStore = {
 
 
         // --- SSI
-        fetchDIDsForAService({ commit, getters, dispatch }, payload = {}) {
-            return new Promise(function (resolve, reject) {
-                {
-                    let tenantUrl = ''
-                    let accessToken = ""
-                    let serviceId = ''
-                    if (payload && payload.tenantUrl && payload.accessToken) {
-                        tenantUrl = payload.tenantUrl
-                        accessToken = payload.accessToken
-                        serviceId = payload.serviceId
-                    } else if (getters.getSelectedService && getters.getSelectedService.tenantUrl && getters.getSelectedService.access_token) {
-                        tenantUrl = getters.getSelectedService.tenantUrl;
-                        accessToken = getters.getSelectedService.access_token;
-                        serviceId = getters.getSelectedService.appId
+        async fetchDIDsForAService({ state, commit, getters, dispatch }, payload = {}) {
+            const selected = getters.getSelectedService;
+            const tenantUrl = payload.tenantUrl || selected?.tenantUrl;
+            const accessToken = payload.accessToken || selected?.access_token;
+            const serviceId = payload.serviceId || selected?.appId;
+            if (!tenantUrl || !accessToken) throw new Error('Tenant url is null or empty, service is not selected');
+            const page = Math.max(1, Number(payload.page) || 1);
+            const limit = Math.max(1, Number(payload.limit) || 10);
+            const serviceKey = String(serviceId || tenantUrl);
+            const cachedPage = state.didListsByService[serviceKey]?.[page];
+            if (payload.useCache === true && cachedPage) {
+                commit('activateDIDService', serviceKey);
+                return cachedPage.map(item => item.did);
+            }
+            const token = await dispatch('getValidToken', {
+                serviceId, grant_type: config.GRANT_TYPES_ENUM.SSI_API,
+                tokenStorageKey: 'access_token', token: accessToken
+            });
 
-                    } else {
-                        return reject(new Error('Tenant url is null or empty, service is not selected'))
+            const response = await fetch(`${sanitizeUrl(tenantUrl)}/api/v1/did?page=${page}&limit=${limit}`, {
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, Origin: '*' }
+            });
+            const json = await response.json();
+            if (!response.ok || json?.error) throw new Error(json?.message?.[0] || json?.message || 'Could not fetch DIDs for this service');
+            const dids = (json?.data || []).map(did => ({ did, didDocument: {}, status: '', name: '' }));
+            commit('cacheDIDPage', { serviceKey, page, limit, totalCount: Number(json.totalCount) || 0, dids });
+            if (payload.resolve === true) {
+                // Resolve only uncached records, one at a time, to avoid a request burst.
+                for (const did of json.data || []) {
+                    const cached = Object.values(state.didListsByService[serviceKey] || {})
+                        .flat().find(item => item.did === did);
+                    if (!cached?.status || !cached?.didDocument || !Object.keys(cached.didDocument).length) {
+                        await dispatch('resolveDIDForAService', did);
                     }
-                    dispatch('getValidToken', {
-                        serviceId,
-                        grant_type: config.GRANT_TYPES_ENUM.SSI_API,
-                        tokenStorageKey: "access_token",
-                        token: accessToken
-                    }).then((token) => {
-                        const url = `${sanitizeUrl(tenantUrl)}/api/v1/did?page=1&limit=100`;
-                        const options = {
-                            method: "GET",
-                            headers: {
-                                "Content-Type": "application/json",
-                                "Authorization": `Bearer ${token}`,
-                                "Origin": '*'
-                            }
-                        }
-                        return fetch(url, {
-                            headers: options.headers
-                        })
-                    })
-                        .then(response => response.json())
-                        .then(json => {
-                            if (json) {
-                                if (json.error) {
-                                    reject(new Error(json.message[0]))
-                                }
-                                if (json.data.length > 0) {
-                                    const payload = json.data.map(x => {
-                                        return {
-                                            did: x,
-                                            didDocument: {},
-                                            status: ""
-                                        }
-                                    })
-
-                                    if (getters.getSelectedService) {
-                                        json.data.map(x => {
-                                            return dispatch('resolveDIDForAService', x)
-                                        })
-                                        commit('setDIDList', payload)
-                                    }
-
-                                    resolve(json.data)
-                                }
-                                else {
-                                    resolve([])
-                                    commit('setDIDList', [])
-                                }
-                            } else {
-                                reject(new Error('Could not fetch DID for this service'))
-                            }
-
-                        }).catch(e => {
-                            reject(e)
-                        })
                 }
-            })
-
+            }
+            if (payload.allPages === true && Number(json.totalCount) > page * limit) {
+                const allDids = [...(json.data || [])];
+                const pageCount = Math.ceil(Number(json.totalCount) / limit);
+                for (let nextPage = page + 1; nextPage <= pageCount; nextPage += 1) {
+                    allDids.push(...await dispatch('fetchDIDsForAService', { ...payload, page: nextPage, allPages: false }));
+                }
+                return allDids;
+            }
+            return json.data || [];
         },
 
 
 
-        resolveDIDForAKycService({ getters, dispatch }, payload = {}) {
+        resolveDIDForAKycService({ commit, getters, dispatch }, payload = {}) {
             return new Promise(function (resolve, reject) {
                 {
                     let tenantUrl = ""
@@ -3157,7 +3168,7 @@ const mainStore = {
                     if (payload && payload.tenantUrl && payload.accessToken) {
                         tenantUrl = payload.tenantUrl
                         accessToken = payload.accessToken
-                        serviceId = payload.accessToken
+                        serviceId = payload.serviceId || getters.getSelectedService?.appId
                     } else if (getters.getSelectedService && getters.getSelectedService.tenantUrl && getters.getSelectedService.access_token) {
                         tenantUrl = getters.getSelectedService.tenantUrl;
                         accessToken = getters.getSelectedService.access_token
@@ -3196,6 +3207,14 @@ const mainStore = {
                             if (json) {
                                 if (json.error) {
                                     reject(new Error(json.message[0]))
+                                }
+                                if (payload.serviceId && payload.did && json.didDocument) {
+                                    commit('cacheResolvedDIDDocument', {
+                                        serviceKey: String(payload.serviceId),
+                                        did: payload.did,
+                                        didDocument: json.didDocument,
+                                        name: json.name
+                                    });
                                 }
                                 resolve(json.didDocument)
                             } else {
@@ -3258,7 +3277,8 @@ const mainStore = {
                                     did: payload,
                                     didDocument: json.didDocument,
                                     status: json.didDocumentMetadata && Object.keys(json.didDocumentMetadata).length > 0 ? 'Registered' : 'Created',
-                                    name: json.name
+                                    name: json.name,
+                                    serviceKey: String(selectedService.appId || selectedService.tenantUrl)
                                 }
                                 commit('updateADID', data);
                                 resolve()
@@ -3359,7 +3379,8 @@ const mainStore = {
                                     did: json.did,
                                     didDocument: json?.metaData?.didDocument,
                                     status: json.didDocumentMetadata && Object.keys(json.didDocumentMetadata).length > 0 ? 'Registered' : 'Created',
-                                    name: json.name
+                                    name: json.name,
+                                    serviceKey: String(getters.getSelectedService.appId || getters.getSelectedService.tenantUrl)
                                 }
                                 commit('updateADID', data)
                                 resolve(json)
@@ -3475,7 +3496,8 @@ const mainStore = {
                                 if (!payload.didDocument && payload.did) {
                                     commit('updateADID', {
                                         did: payload.did,
-                                        name: payload.name
+                                        name: payload.name,
+                                        serviceKey: String(getters.getSelectedService.appId || getters.getSelectedService.tenantUrl)
                                     })
                                 }
                                 resolve(json)
