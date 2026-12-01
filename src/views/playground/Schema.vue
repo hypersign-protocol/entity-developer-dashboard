@@ -169,12 +169,17 @@
               <tool-tip infoMessage="Select issuer DID who will be author of this schema"></tool-tip>
               <label for="selectService"><strong>Select Author DID<span style="color: red">*</span>:
                 </strong></label>
-              <select class="custom-select" id="selectService" v-model="schemaData.schema.author" @change="resolveDid($event)">
-                <option value="">Select a DID</option>
-                <option v-for="did in associatedSSIServiceDIDs" :value="did.includes('|') ? did.split('|')[1].trim() : did.trim()" :key="did">
-                  {{ did }}
-                </option>
-              </select>
+              <hf-select
+                id="schema-author-did"
+                v-model="schemaData.schema.author"
+                :options="associatedSSIServiceDIDOptions"
+                placeholder="Select a DID"
+                :has-more="didList.length < didTotalCount"
+                :scroll-only="true"
+                :loading="isLoadingDIDPage"
+                @load-more="loadMoreDIDs"
+                @change="resolveDid"
+              />
             </div>
             <div class="form-group" v-if="schemaData.schema.author">
               <tool-tip infoMessage="Choose a signing key"></tool-tip>
@@ -287,7 +292,7 @@
           </thead>
 
           <tbody>
-            <tr v-for="row in schemaList" :key="row._id">
+            <tr v-for="row in visibleSchemaList" :key="row.id">
               <td>
                 <div v-if="row.id" @click="copyToClip(row.id, 'Schema Id')">
                   <a :href="`${$config.explorer.BASE_URL}/identity/${row.id}`" target="_blank">{{ row.id ?
@@ -342,6 +347,11 @@
         </table>
         <!-- <button  @click="fetchSchemasPrev()" class="btn btn-outline-warning btn-sm">Prev</button> 
         <button class="btn btn-outline-warning btn-sm"  @click="fetchSchemasNext()"  > Next </button> -->
+      </div>
+    </div>
+    <div class="row mt-2" v-if="!accessDenied && schemaTotalCount > schemaPageLimit">
+      <div class="col-md-12 d-flex justify-content-center align-items-center">
+        <PagiNation :pagesCount="Math.ceil(schemaTotalCount / schemaPageLimit)" @event-page-number="loadSchemaPage" />
       </div>
     </div>
 
@@ -406,30 +416,53 @@ import HfPopUp from "../../components/element/hfPopup.vue";
 import StudioSideBar from "../../components/element/StudioSideBar.vue";
 import HfButtons from "../../components/element/HfButtons.vue"
 import HfSelectDropDown from "../../components/element/HfSelectDropDown.vue"
+import HfSelect from "../../components/element/HfSelect.vue"
 import EventBus from "../../eventbus"
 import ToolTip from "../../components/element/ToolTip.vue"
 import { isValidURL, isEmpty, ifSpaceExists, isValidSchemaAttrName } from '../../mixins/fieldValidation'
 import message from '../../mixins/messages'
 import { mapGetters, mapState, mapActions, mapMutations } from "vuex";
 import AccessDenied from '../AccessDenied.vue';
+import PagiNation from '../../components/Pagination.vue';
 import { isAccessDeniedError } from '../../utils/accessDenied';
 
 export default {
   name: "SchemaS",
-  components: { HfPopUp, StudioSideBar, HfButtons, HfSelectDropDown, ToolTip, AccessDenied },
+  components: { HfPopUp, StudioSideBar, HfButtons, HfSelectDropDown, HfSelect, ToolTip, AccessDenied, PagiNation },
   computed: {
     ...mapState({
       schemaList: state => state.mainStore.schemaList,
       didList: state => state.mainStore.didList,
+      didPaginationByService: state => state.mainStore.didPaginationByService,
+      schemaPaginationByService: state => state.mainStore.schemaPaginationByService,
       containerShift: state => state.playgroundStore.containerShift,
       selectedOrgDid: state => state.playgroundStore.selectedOrgDid
     }),
     ...mapGetters('playgroundStore', ['getSelectedOrg']),
+    ...mapGetters('mainStore', ['getSelectedService']),
+    didTotalCount() {
+      const key = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
+      return this.didPaginationByService[key]?.totalCount || 0;
+    },
+    schemaTotalCount() {
+      const key = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
+      return this.schemaPaginationByService?.[key]?.totalCount || 0;
+    },
+    visibleSchemaList() {
+      const start = (this.schemaPage - 1) * this.schemaPageLimit;
+      return this.schemaList.slice(start, start + this.schemaPageLimit);
+    },
     isContainerShift() {
       return this.containerShift
     }, 
     associatedSSIServiceDIDs(){
-      return this.didList.filter(x => x.status == 'Registered').map(x =>  x.name ?  `${x.name} | ${x.did}` : x.did)
+      return this.didList.map(x => x.name ? `${x.name} | ${x.did}` : x.did)
+    },
+    associatedSSIServiceDIDOptions() {
+      return this.didList.map(x => ({
+        value: x.did,
+        text: x.name ? `${x.name} | ${x.did}` : x.did
+      }));
     }
   },
   data() {
@@ -485,6 +518,11 @@ export default {
       credentialDescription: "",
       fullPage: true,
       isLoading: false,
+      didPageLimit: 10,
+      didPageCursor: 1,
+      isLoadingDIDPage: false,
+      schemaPageLimit: 10,
+      schemaPage: 1,
       accessDenied: false,
       accessDeniedMsg: '',
       QrData: {
@@ -506,7 +544,9 @@ export default {
       this.updateSideNavStatus(true)
 
       this.isLoading = true
-      await this.fetchSchemaList();
+      await this.fetchSchemaList({ page: 1, limit: this.schemaPageLimit, resolve: true });
+      await this.fetchDIDsForAService({ page: 1, limit: this.didPageLimit });
+      this.didPageCursor = 1;
       this.isLoading = false
     } catch (e) {
       this.isLoading = false
@@ -520,7 +560,7 @@ export default {
   },
   methods: {
     ...mapActions('playgroundStore', ['upsertAschemaAction', 'fetchSchemasForOrg']),
-    ...mapActions('mainStore', ['fetchSchemaList', 'createSchemaForAService', 'resolveSchema', 'checkBlockchainStatusOfSSI']),
+    ...mapActions('mainStore', ['fetchSchemaList', 'fetchDIDsForAService', 'resolveDIDForAService', 'createSchemaForAService', 'resolveSchema', 'checkBlockchainStatusOfSSI']),
     ...mapMutations('playgroundStore', ['updateSideNavStatus', 'increaseOrgDataCount']),
     ...mapMutations('mainStore', ['updateASchema']),
     handleApiError(error, method = 'GET') {
@@ -532,6 +572,30 @@ export default {
       }
 
       this.notifyErr(message);
+    },
+    async loadMoreDIDs() {
+      if (this.isLoadingDIDPage || this.didList.length >= this.didTotalCount) return;
+      this.isLoadingDIDPage = true;
+      const nextPage = this.didPageCursor + 1;
+      try {
+        await this.fetchDIDsForAService({ page: nextPage, limit: this.didPageLimit });
+        this.didPageCursor = nextPage;
+      } catch (e) {
+        this.handleApiError(e, 'GET');
+      } finally {
+        this.isLoadingDIDPage = false;
+      }
+    },
+    async loadSchemaPage(page) {
+      this.schemaPage = page;
+      this.isLoading = true;
+      try {
+        await this.fetchSchemaList({ page, limit: this.schemaPageLimit, resolve: true });
+      } catch (e) {
+        this.handleApiError(e, 'GET');
+      } finally {
+        this.isLoading = false;
+      }
     },
     viewSchemaDocument(data) {
       // console.log(data)
@@ -745,8 +809,19 @@ export default {
 
     async resolveDid(event) {
       this.schemaData.verificationMethodId = ""
-      const did = event.target.value.trim()
-      const didDocument = this.didList.find(x => x.did == did)?.didDocument
+      const did = (event?.target?.value || event || '').trim()
+      let didEntry = this.didList.find(x => x.did === did);
+      try {
+        if (!didEntry?.didDocument?.verificationMethod) {
+          await this.resolveDIDForAService(did);
+          didEntry = this.didList.find(x => x.did === did);
+        }
+      } catch (e) { return this.notifyErr(e.message); }
+      if (didEntry?.status !== 'Registered') {
+        this.issuerVerificationMethodIds = [];
+        return this.notifyErr('Select a registered DID to create a schema.');
+      }
+      const didDocument = didEntry?.didDocument
       this.issuerVerificationMethodIds = didDocument ? didDocument.verificationMethod : [];
     },
 

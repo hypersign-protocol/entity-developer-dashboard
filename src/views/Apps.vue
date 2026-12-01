@@ -103,12 +103,18 @@
           <tool-tip infoMessage="Select issuer DID"></tool-tip>
           <label for="selectService"><strong>Select Issuer DID<span style="color: red">*</span>:
             </strong></label>
-          <select class="custom-select" id="selectService" v-model="appModel.issuerDid" v-if="!appModel.issuerDid">
-            <option value="" selected>Select a DID</option>
-            <option v-for="did in associatedSSIServiceDIDs" :value="did" :key="did">
-              {{ did }}
-            </option>
-          </select>
+          <HfSelect
+            v-if="!appModel.issuerDid"
+            id="domain-issuer-did"
+            v-model="appModel.issuerDid"
+            :options="associatedSSIServiceDIDOptions"
+            placeholder="Select a DID"
+            :has-more="associatedSSIServiceDIDs.length < selectedDIDTotalCount"
+            :scroll-only="true"
+            :loading="isLoadingDIDPage"
+            @load-more="loadMoreDIDs"
+            @change="resolveDid"
+          />
           <input type="text" class="form-control" id="orgDid" v-model="appModel.issuerDid" disabled
             aria-describedby="orgNameHelp" />
         </div>
@@ -355,13 +361,17 @@
               <tool-tip infoMessage="Select issuer DID for this app"></tool-tip>
               <label for="selectService"><strong>Select Issuer DID<span style="color: red">*</span>:
                 </strong></label>
-              <select class="custom-select" id="selectService" v-model="appModel.issuerDid"
-                @change="resolveDid($event)">
-                <option value="">Select a DID</option>
-                <option v-for="did in associatedSSIServiceDIDs" :value="did" :key="did">
-                  {{ did }}
-                </option>
-              </select>
+              <HfSelect
+                id="app-issuer-did"
+                v-model="appModel.issuerDid"
+                :options="associatedSSIServiceDIDOptions"
+                placeholder="Select a DID"
+                :has-more="associatedSSIServiceDIDs.length < selectedDIDTotalCount"
+                :scroll-only="true"
+                :loading="isLoadingDIDPage"
+                @load-more="loadMoreDIDs"
+                @change="resolveDid"
+              />
             </div>
 
             <div class="form-group" v-if="
@@ -962,6 +972,7 @@ import StudioSideBar from "../components/element/StudioSideBar.vue";
 import UtilsMixin from "../mixins/utils";
 import { isEmpty } from "../mixins/fieldValidation";
 import HfButtons from "../components/element/HfButtons.vue";
+import HfSelect from "../components/element/HfSelect.vue";
 import ToolTip from "../components/element/ToolTip.vue";
 import messages from "../mixins/messages";
 import EventBus from "../eventbus";
@@ -985,6 +996,8 @@ export default {
     ...mapState({
       appList: (state) => state.mainStore.appList,
       totalAppCount: (state) => state.mainStore.totalAppCount,
+      didPaginationByService: (state) => state.mainStore.didPaginationByService,
+      didListsByService: (state) => state.mainStore.didListsByService,
     }),
     ...mapGetters("mainStore", [
       "getUserDetails",
@@ -996,6 +1009,13 @@ export default {
       "getAppsWithQuestServices",
       "getUserAccessList",
     ]),
+    associatedSSIServiceDIDOptions() {
+      return this.associatedSSIServiceDIDs.map(did => ({ value: did, text: did }));
+    },
+    selectedDIDTotalCount() {
+      const serviceId = this.selectedAssociatedSSIAppId || this.appModel?.dependentServices?.[0];
+      return serviceId ? this.didPaginationByService?.[String(serviceId)]?.totalCount || 0 : 0;
+    },
     aSuperAdminUser() {
       return this.userDetails.role === "SUPER_ADMIN"
     },
@@ -1189,7 +1209,10 @@ export default {
       authToken: localStorage.getItem("authToken"),
       domain: "",
       associatedSSIServiceDIDs: [],
-      issuerVerificationMethodIds: []
+      issuerVerificationMethodIds: [],
+      didPageLimit: 10,
+      didPageCursor: 1,
+      isLoadingDIDPage: false
     };
   },
   components: {
@@ -1201,6 +1224,7 @@ export default {
     ToolTip,
     HfFlashNotification,
     CorsChipsInput,
+    HfSelect,
   },
   methods: {
     ...mapMutations("mainStore", ["updateAnApp", "setMainSideNavBar"]),
@@ -1339,6 +1363,8 @@ export default {
     async onSSIServiceChange(event) {
       const ssiServiceId = event.target.value;
       if (ssiServiceId) {
+        this.associatedSSIServiceDIDs = [];
+        this.didPageCursor = 1;
         await this.prepareDIDList(ssiServiceId);
       }
     },
@@ -1546,7 +1572,7 @@ export default {
     },
     async resolveDid(event) {
 
-      const did = event.target.value
+      const did = typeof event === 'string' ? event : event?.target?.value;
       return this.resolveDidDoc(did)
 
 
@@ -1563,6 +1589,12 @@ export default {
             (x) => x.appId === ssiSserviceId
           );
           if (associatedSSIService) {
+            const servicePages = this.didListsByService?.[String(ssiSserviceId)] || {};
+            const cachedDID = Object.values(servicePages).flat().find(item => item.did === did && item.didDocument?.verificationMethod);
+            if (cachedDID) {
+              this.issuerVerificationMethodIds = cachedDID.didDocument.verificationMethod.filter(Boolean);
+              return;
+            }
             const payload = {
               tenantUrl: associatedSSIService.tenantUrl,
               accessToken: associatedSSIService.access_token,
@@ -1595,11 +1627,16 @@ export default {
             const payload = {
               tenantUrl: associatedSSIService.tenantUrl,
               accessToken: associatedSSIService.access_token,
-              serviceId: associatedSSIService.appId
+              serviceId: associatedSSIService.appId,
+              page: 1,
+              limit: this.didPageLimit,
+              useCache: true
             };
             this.isLoading = true;
-            const allDIDs = await this.fetchDIDsForAService(payload);
-            this.associatedSSIServiceDIDs = allDIDs;
+            this.selectedAssociatedSSIAppId = ssiSserviceId;
+            const firstPageDIDs = await this.fetchDIDsForAService(payload);
+            this.associatedSSIServiceDIDs = firstPageDIDs;
+            this.didPageCursor = Math.max(1, Math.ceil(firstPageDIDs.length / this.didPageLimit));
             this.isLoading = false;
           }
         }
@@ -1610,12 +1647,40 @@ export default {
       }
     },
 
+    async loadMoreDIDs() {
+      if (this.isLoadingDIDPage || this.associatedSSIServiceDIDs.length >= this.selectedDIDTotalCount) return;
+      const serviceId = this.selectedAssociatedSSIAppId || this.appModel?.dependentServices?.[0];
+      const service = this.getAppsWithSSIServices.find(item => item.appId === serviceId);
+      if (!service) return;
+      this.isLoadingDIDPage = true;
+      const nextPage = this.didPageCursor + 1;
+      try {
+        const dids = await this.fetchDIDsForAService({
+          tenantUrl: service.tenantUrl,
+          accessToken: service.access_token,
+          serviceId: service.appId,
+          page: nextPage,
+          limit: this.didPageLimit,
+          useCache: true
+        });
+        this.associatedSSIServiceDIDs = [...new Set([...this.associatedSSIServiceDIDs, ...dids])];
+        this.didPageCursor = nextPage;
+      } catch (error) {
+        this.notifyErr(error.message);
+      } finally {
+        this.isLoadingDIDPage = false;
+      }
+    },
+
     async verifyDomainOpenPopup(app) {
       // Make API call to retrive all DIDs for this SSI service..
       // Add them the select dropdown list
       // getAppsWithSSIServices
       this.appModel = { ...app };
       const ssiSserviceId = app.dependentServices[0];
+      this.selectedAssociatedSSIAppId = ssiSserviceId;
+      this.associatedSSIServiceDIDs = [];
+      this.didPageCursor = 1;
 
       await this.prepareDIDList(ssiSserviceId);
       this.$root.$emit("bv::show::modal", "domain-verificaiton-popup");
