@@ -125,7 +125,7 @@
 
 .scrollit {
   overflow: hidden;
-  height: 600px;
+  max-height: 600px;
 }
 
 .scrollit:hover {
