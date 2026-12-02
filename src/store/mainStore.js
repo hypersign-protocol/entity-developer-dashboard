@@ -34,6 +34,10 @@ const mainStore = {
         totalUserCount: 0,
         selectedServiceId: "",
         didList: [],
+        didListsByService: {},
+        didPaginationByService: {},
+        schemaListsByService: {},
+        schemaPaginationByService: {},
         onchainconfigs: [],
         onChainConfig: {},
         isLoggedOut: false,
@@ -277,6 +281,10 @@ const mainStore = {
             state.totalUserCount = 0
             state.selectedServiceId = ""
             state.didList = []
+            state.didListsByService = {}
+            state.didPaginationByService = {}
+            state.schemaListsByService = {}
+            state.schemaPaginationByService = {}
             state.onchainconfigs = []
             state.onChainConfig = {}
             state.isLoggedOut = false
@@ -361,8 +369,53 @@ const mainStore = {
         setDIDList(state, payload) {
             state.didList = payload;
         },
+        cacheDIDPage(state, { serviceKey, page, limit, totalCount, dids }) {
+            const pages = state.didListsByService[serviceKey] || {};
+            const cachedByDid = new Map(Object.values(pages).flat().map(did => [did.did, did]));
+            const mergedDIDs = dids.map(did => {
+                const cached = cachedByDid.get(did.did);
+                return cached ? { ...did, ...cached } : did;
+            });
+            Vue.set(pages, page, mergedDIDs);
+            Vue.set(state.didListsByService, serviceKey, pages);
+            Vue.set(state.didPaginationByService, serviceKey, { page, limit, totalCount });
+            state.didList = Object.keys(pages).sort((a, b) => Number(a) - Number(b)).flatMap(key => pages[key]);
+        },
+        activateDIDService(state, serviceKey) {
+            const pages = state.didListsByService[serviceKey] || {};
+            state.didList = Object.keys(pages).sort((a, b) => Number(a) - Number(b)).flatMap(key => pages[key]);
+        },
+        cacheResolvedDIDDocument(state, { serviceKey, did, didDocument, name }) {
+            const pages = state.didListsByService[serviceKey] || {};
+            Object.keys(pages).forEach(page => {
+                const index = pages[page].findIndex(item => item.did === did);
+                if (index >= 0) Vue.set(pages[page], index, {
+                    ...pages[page][index], didDocument, ...(name ? { name } : {})
+                });
+            });
+            const index = state.didList.findIndex(item => item.did === did);
+            if (index >= 0) Vue.set(state.didList, index, {
+                ...state.didList[index], didDocument, ...(name ? { name } : {})
+            });
+        },
         setSchemaList(state, payload) {
             state.schemaList = payload;
+        },
+        cacheSchemaPage(state, { serviceKey, page, limit, totalCount, schemas }) {
+            const pages = state.schemaListsByService[serviceKey] || {};
+            const cachedById = new Map(Object.values(pages).flat().map(schema => [schema.id, schema]));
+            const mergedSchemas = schemas.map(schema => {
+                const cached = cachedById.get(schema.id);
+                return cached ? { ...schema, ...cached } : schema;
+            });
+            Vue.set(pages, page, mergedSchemas);
+            Vue.set(state.schemaListsByService, serviceKey, pages);
+            Vue.set(state.schemaPaginationByService, serviceKey, { page, limit, totalCount });
+            state.schemaList = Object.keys(pages).sort((a, b) => Number(a) - Number(b)).flatMap(key => pages[key]);
+        },
+        activateSchemaService(state, serviceKey) {
+            const pages = state.schemaListsByService[serviceKey] || {};
+            state.schemaList = Object.keys(pages).sort((a, b) => Number(a) - Number(b)).flatMap(key => pages[key]);
         },
         setCredentialList(state, payload) {
             state.credentialList = payload.credentialList;
@@ -372,25 +425,47 @@ const mainStore = {
             state.didList.unshift(payload);
         },
         insertSchemaList(state, payload) {
-            state.schemaList.unshift(payload);
+            const { serviceKey, ...schema } = payload;
+            state.schemaList.unshift(schema);
+            if (serviceKey) {
+                const pages = state.schemaListsByService[serviceKey] || {};
+                if (pages[1] && !pages[1].some(item => item.id === schema.id)) Vue.set(pages, 1, [schema, ...pages[1]]);
+                Vue.set(state.schemaListsByService, serviceKey, pages);
+            }
         },
         insertCredentialList(state, payload) {
             state.credentialList.unshift(payload);
         },
         updateADID(state, payload) {
+            const { serviceKey, ...didPayload } = payload;
             let index = state.didList.findIndex(x => x.did === payload.did);
             if (index >= 0) {
-                Object.assign(state.didList[index], { ...payload });
+                Object.assign(state.didList[index], didPayload);
             } else {
-                state.didList.push(payload);
+                state.didList.push(didPayload);
+            }
+            if (serviceKey) {
+                const pages = state.didListsByService[serviceKey] || {};
+                Object.keys(pages).forEach(page => {
+                    const didIndex = pages[page].findIndex(x => x.did === payload.did);
+                    if (didIndex >= 0) Vue.set(pages[page], didIndex, { ...pages[page][didIndex], ...didPayload });
+                });
             }
         },
         updateASchema(state, payload) {
-            let index = state.schemaList.findIndex(x => x.id === payload.id);
+            const { serviceKey, ...schemaPayload } = payload;
+            let index = state.schemaList.findIndex(x => x.id === schemaPayload.id);
             if (index >= 0) {
-                Object.assign(state.schemaList[index], { ...payload });
+                Object.assign(state.schemaList[index], schemaPayload);
             } else {
-                state.schemaList.push(payload);
+                state.schemaList.push(schemaPayload);
+            }
+            if (serviceKey) {
+                const pages = state.schemaListsByService[serviceKey] || {};
+                Object.keys(pages).forEach(page => {
+                    const schemaIndex = pages[page].findIndex(x => x.id === schemaPayload.id);
+                    if (schemaIndex >= 0) Vue.set(pages[page], schemaIndex, { ...pages[page][schemaIndex], ...schemaPayload });
+                });
             }
         },
         updateACredential(state, payload) {
@@ -3068,86 +3143,56 @@ const mainStore = {
 
 
         // --- SSI
-        fetchDIDsForAService({ commit, getters, dispatch }, payload = {}) {
-            return new Promise(function (resolve, reject) {
-                {
-                    let tenantUrl = ''
-                    let accessToken = ""
-                    let serviceId = ''
-                    if (payload && payload.tenantUrl && payload.accessToken) {
-                        tenantUrl = payload.tenantUrl
-                        accessToken = payload.accessToken
-                        serviceId = payload.serviceId
-                    } else if (getters.getSelectedService && getters.getSelectedService.tenantUrl && getters.getSelectedService.access_token) {
-                        tenantUrl = getters.getSelectedService.tenantUrl;
-                        accessToken = getters.getSelectedService.access_token;
-                        serviceId = getters.getSelectedService.appId
+        async fetchDIDsForAService({ state, commit, getters, dispatch }, payload = {}) {
+            const selected = getters.getSelectedService;
+            const tenantUrl = payload.tenantUrl || selected?.tenantUrl;
+            const accessToken = payload.accessToken || selected?.access_token;
+            const serviceId = payload.serviceId || selected?.appId;
+            if (!tenantUrl || !accessToken) throw new Error('Tenant url is null or empty, service is not selected');
+            const page = Math.max(1, Number(payload.page) || 1);
+            const limit = Math.max(1, Number(payload.limit) || 10);
+            const serviceKey = String(serviceId || tenantUrl);
+            const cachedPage = state.didListsByService[serviceKey]?.[page];
+            if (payload.useCache === true && cachedPage) {
+                commit('activateDIDService', serviceKey);
+                return cachedPage.map(item => item.did);
+            }
+            const token = await dispatch('getValidToken', {
+                serviceId, grant_type: config.GRANT_TYPES_ENUM.SSI_API,
+                tokenStorageKey: 'access_token', token: accessToken
+            });
 
-                    } else {
-                        return reject(new Error('Tenant url is null or empty, service is not selected'))
+            const response = await fetch(`${sanitizeUrl(tenantUrl)}/api/v1/did?page=${page}&limit=${limit}`, {
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, Origin: '*' }
+            });
+            const json = await response.json();
+            if (!response.ok || json?.error) throw new Error(json?.message?.[0] || json?.message || 'Could not fetch DIDs for this service');
+            const dids = (json?.data || []).map(did => ({ did, didDocument: {}, status: '', name: '' }));
+            commit('cacheDIDPage', { serviceKey, page, limit, totalCount: Number(json.totalCount) || 0, dids });
+            if (payload.resolve === true) {
+                // Resolve only uncached records, one at a time, to avoid a request burst.
+                for (const did of json.data || []) {
+                    const cached = Object.values(state.didListsByService[serviceKey] || {})
+                        .flat().find(item => item.did === did);
+                    if (!cached?.status || !cached?.didDocument || !Object.keys(cached.didDocument).length) {
+                        await dispatch('resolveDIDForAService', did);
                     }
-                    dispatch('getValidToken', {
-                        serviceId,
-                        grant_type: config.GRANT_TYPES_ENUM.SSI_API,
-                        tokenStorageKey: "access_token",
-                        token: accessToken
-                    }).then((token) => {
-                        const url = `${sanitizeUrl(tenantUrl)}/api/v1/did?page=1&limit=100`;
-                        const options = {
-                            method: "GET",
-                            headers: {
-                                "Content-Type": "application/json",
-                                "Authorization": `Bearer ${token}`,
-                                "Origin": '*'
-                            }
-                        }
-                        return fetch(url, {
-                            headers: options.headers
-                        })
-                    })
-                        .then(response => response.json())
-                        .then(json => {
-                            if (json) {
-                                if (json.error) {
-                                    reject(new Error(json.message[0]))
-                                }
-                                if (json.data.length > 0) {
-                                    const payload = json.data.map(x => {
-                                        return {
-                                            did: x,
-                                            didDocument: {},
-                                            status: ""
-                                        }
-                                    })
-
-                                    if (getters.getSelectedService) {
-                                        json.data.map(x => {
-                                            return dispatch('resolveDIDForAService', x)
-                                        })
-                                        commit('setDIDList', payload)
-                                    }
-
-                                    resolve(json.data)
-                                }
-                                else {
-                                    resolve([])
-                                    commit('setDIDList', [])
-                                }
-                            } else {
-                                reject(new Error('Could not fetch DID for this service'))
-                            }
-
-                        }).catch(e => {
-                            reject(e)
-                        })
                 }
-            })
-
+            }
+            if (payload.allPages === true && Number(json.totalCount) > page * limit) {
+                const allDids = [...(json.data || [])];
+                const pageCount = Math.ceil(Number(json.totalCount) / limit);
+                for (let nextPage = page + 1; nextPage <= pageCount; nextPage += 1) {
+                    allDids.push(...await dispatch('fetchDIDsForAService', { ...payload, page: nextPage, allPages: false }));
+                }
+                return allDids;
+            }
+            return json.data || [];
         },
 
 
 
-        resolveDIDForAKycService({ getters, dispatch }, payload = {}) {
+        resolveDIDForAKycService({ commit, getters, dispatch }, payload = {}) {
             return new Promise(function (resolve, reject) {
                 {
                     let tenantUrl = ""
@@ -3157,7 +3202,7 @@ const mainStore = {
                     if (payload && payload.tenantUrl && payload.accessToken) {
                         tenantUrl = payload.tenantUrl
                         accessToken = payload.accessToken
-                        serviceId = payload.accessToken
+                        serviceId = payload.serviceId || getters.getSelectedService?.appId
                     } else if (getters.getSelectedService && getters.getSelectedService.tenantUrl && getters.getSelectedService.access_token) {
                         tenantUrl = getters.getSelectedService.tenantUrl;
                         accessToken = getters.getSelectedService.access_token
@@ -3196,6 +3241,14 @@ const mainStore = {
                             if (json) {
                                 if (json.error) {
                                     reject(new Error(json.message[0]))
+                                }
+                                if (payload.serviceId && payload.did && json.didDocument) {
+                                    commit('cacheResolvedDIDDocument', {
+                                        serviceKey: String(payload.serviceId),
+                                        did: payload.did,
+                                        didDocument: json.didDocument,
+                                        name: json.name
+                                    });
                                 }
                                 resolve(json.didDocument)
                             } else {
@@ -3258,7 +3311,8 @@ const mainStore = {
                                     did: payload,
                                     didDocument: json.didDocument,
                                     status: json.didDocumentMetadata && Object.keys(json.didDocumentMetadata).length > 0 ? 'Registered' : 'Created',
-                                    name: json.name
+                                    name: json.name,
+                                    serviceKey: String(selectedService.appId || selectedService.tenantUrl)
                                 }
                                 commit('updateADID', data);
                                 resolve()
@@ -3359,7 +3413,8 @@ const mainStore = {
                                     did: json.did,
                                     didDocument: json?.metaData?.didDocument,
                                     status: json.didDocumentMetadata && Object.keys(json.didDocumentMetadata).length > 0 ? 'Registered' : 'Created',
-                                    name: json.name
+                                    name: json.name,
+                                    serviceKey: String(getters.getSelectedService.appId || getters.getSelectedService.tenantUrl)
                                 }
                                 commit('updateADID', data)
                                 resolve(json)
@@ -3475,7 +3530,8 @@ const mainStore = {
                                 if (!payload.didDocument && payload.did) {
                                     commit('updateADID', {
                                         did: payload.did,
-                                        name: payload.name
+                                        name: payload.name,
+                                        serviceKey: String(getters.getSelectedService.appId || getters.getSelectedService.tenantUrl)
                                     })
                                 }
                                 resolve(json)
@@ -3789,84 +3845,48 @@ const mainStore = {
 
         // schema
 
-        fetchSchemaList({ commit, getters, dispatch }, payload = {}) {
-            return new Promise(function (resolve, reject) {
-                {
-                    let tenantUrl = ''
-                    let accessToken = ""
-                    let serviceId = ''
-                    if (payload && payload.tenantUrl && payload.accessToken) {
-                        tenantUrl = payload.tenantUrl
-                        accessToken = payload.accessToken
-                        serviceId = payload.serviceId
-                    } else if (getters.getSelectedService && getters.getSelectedService.tenantUrl && getters.getSelectedService.access_token) {
-                        tenantUrl = getters.getSelectedService.tenantUrl;
-                        accessToken = getters.getSelectedService.access_token
-                        serviceId = getters.getSelectedService.appId
-                    } else {
-                        return reject(new Error('Tenant url is null or empty, service is not selected'))
+        async fetchSchemaList({ state, commit, getters, dispatch }, payload = {}) {
+            const selected = getters.getSelectedService;
+            const tenantUrl = payload.tenantUrl || selected?.tenantUrl;
+            const accessToken = payload.accessToken || selected?.access_token;
+            const serviceId = payload.serviceId || selected?.appId;
+            if (!tenantUrl || !accessToken) throw new Error('Tenant url is null or empty, service is not selected');
+            const page = Math.max(1, Number(payload.page) || 1);
+            const limit = Math.max(1, Number(payload.limit) || 10);
+            const serviceKey = String(serviceId || tenantUrl);
+            const cachedPage = state.schemaListsByService[serviceKey]?.[page];
+            if (payload.useCache === true && cachedPage) {
+                commit('activateSchemaService', serviceKey);
+                return cachedPage.map(schema => schema.id);
+            }
+            const token = await dispatch('getValidToken', {
+                serviceId,
+                grant_type: config.GRANT_TYPES_ENUM.SSI_API,
+                tokenStorageKey: 'access_token',
+                token: accessToken,
+            });
+            const response = await fetch(`${sanitizeUrl(tenantUrl)}/api/v1/schema?page=${page}&limit=${limit}`, {
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, Origin: '*' }
+            });
+            const json = await response.json();
+            if (!response.ok || json?.error) throw new Error(json?.message?.[0] || json?.message || 'Could not fetch schemas for this service');
+            const ids = json?.data || [];
+            const schemas = ids.map(id => ({ id, schemaDocument: {}, status: '' }));
+            commit('cacheSchemaPage', { serviceKey, page, limit, totalCount: Number(json.totalCount) || 0, schemas });
+            if (payload.resolve === true) {
+                for (const id of ids) {
+                    const cached = Object.values(state.schemaListsByService[serviceKey] || {})
+                        .flat().find(schema => schema.id === id);
+                    if (!cached?.status || !cached?.schemaDocument || !Object.keys(cached.schemaDocument).length) {
+                        await dispatch('resolveSchema', id);
                     }
-                    dispatch('getValidToken', {
-                        serviceId: serviceId,
-                        grant_type: config.GRANT_TYPES_ENUM.SSI_API,
-                        tokenStorageKey: "access_token",
-                        token: accessToken,
-                    }).then((token) => {
-
-                        const url = `${sanitizeUrl(tenantUrl)}/api/v1/schema?page=1&limit=100`;
-                        const options = {
-                            method: "GET",
-                            headers: {
-                                "Content-Type": "application/json",
-                                "Authorization": `Bearer ${token}`,
-                                "Origin": '*'
-                            }
-                        }
-
-                        return fetch(url, {
-                            headers: options.headers
-                        })
-                    })
-                        .then(response => response.json())
-                        .then(json => {
-                            if (json) {
-                                if (json.error) {
-                                    reject(new Error(json.message[0]))
-                                }
-                                if (json.data.length > 0) {
-                                    const payload = json.data.map(x => {
-                                        return {
-                                            id: x,
-                                            schemaDocument: {},
-                                            status: ""
-                                        }
-                                    })
-
-                                    if (getters.getSelectedService) {
-                                        json.data.map(x => {
-                                            dispatch('resolveSchema', x)
-                                        })
-                                        commit('setSchemaList', payload)
-                                    }
-
-                                    resolve(json.data)
-                                } else {
-                                    resolve([])
-                                    commit('setSchemaList', [])
-                                }
-                            } else {
-                                reject(new Error('Could not fetch DID for this service'))
-                            }
-
-                        }).catch(e => {
-                            reject(e)
-                        })
                 }
-            })
-
+            }
+            return ids;
         },
 
-        async resolveSchema({ commit, getters, dispatch }, payload) {
+        async resolveSchema({ state, commit, getters, dispatch }, payload) {
+            let serviceKey;
             try {
                 let selectedService = {};
                 if (getters.getSelectedService.services[0].id === 'SSI_API') {
@@ -3882,6 +3902,10 @@ const mainStore = {
                 if (!selectedService || !selectedService.tenantUrl) {
                     throw new Error('Tenant url is null or empty, service is not selected')
                 }
+                serviceKey = String(selectedService.appId || selectedService.tenantUrl);
+                const cached = Object.values(state.schemaListsByService[serviceKey] || {})
+                    .flat().find(schema => schema.id === payload && schema.schemaDocument?.schema);
+                if (cached) return cached;
                 const token = await dispatch('getValidToken', {
                     serviceId: selectedService.appId,
                     grant_type: config.GRANT_TYPES_ENUM.SSI_API,
@@ -3909,6 +3933,7 @@ const mainStore = {
                         id: payload,
                         schemaDocument: json,
                         status: json.proof && Object.keys(json.proof).length > 0 ? 'Registered' : 'Created',
+                        serviceKey,
                     }
                     commit('updateASchema', data);
                     return data;
@@ -3917,7 +3942,8 @@ const mainStore = {
                         id: payload,
                         schemaDocument: {},
                         status: 'Error',
-                        error: json?.message[0].data
+                        serviceKey,
+                        error: json?.message?.[0]?.data || 'Could not resolve schema'
                     }
                     commit('updateASchema', data);
                     return data;
@@ -3928,6 +3954,7 @@ const mainStore = {
                     id: payload,
                     schemaDocument: {},
                     status: 'Error',
+                    ...(serviceKey ? { serviceKey } : {}),
                     error: e.message
                 }
                 commit('updateASchema', data);
@@ -3970,7 +3997,8 @@ const mainStore = {
                                 commit('insertSchemaList', {
                                     id: json.schemaId,
                                     schemaDocument: {},
-                                    status: 'Please wait...'
+                                    status: 'Please wait...',
+                                    serviceKey: String(getters.getSelectedService.appId || getters.getSelectedService.tenantUrl)
                                 })
                                 //dispatch('resolveSchema', json.schemaId)
                                 resolve(json)
@@ -3988,92 +4016,44 @@ const mainStore = {
 
         // credential 
         // eslint-disable-next-line
-        fetchCredentialList({ commit, getters, dispatch }, payload = {}) {
-            return new Promise(function (resolve, reject) {
-                {
-                    let tenantUrl = ''
-                    let accessToken = ""
-                    let serviceId = ''
-                    let page = 1
-                    let limit = 20
-                    if (payload && payload.tenantUrl && payload.accessToken) {
-                        tenantUrl = payload.tenantUrl
-                        accessToken = payload.accessToken
-                        serviceId = payload.appId
-                    } else if (getters.getSelectedService && getters.getSelectedService.tenantUrl && getters.getSelectedService.access_token) {
-                        tenantUrl = getters.getSelectedService.tenantUrl;
-                        accessToken = getters.getSelectedService.access_token
-                        serviceId = getters.getSelectedService.appId
-                    } else {
-                        return reject(new Error('Tenant url is null or empty, service is not selected'))
-                    }
+        async fetchCredentialList({ commit, getters, dispatch }, payload = {}) {
+            const selected = getters.getSelectedService;
+            const tenantUrl = payload.tenantUrl || selected?.tenantUrl;
+            const accessToken = payload.accessToken || selected?.access_token;
+            const serviceId = payload.appId || selected?.appId;
+            if (!tenantUrl || !accessToken) throw new Error('Tenant url is null or empty, service is not selected');
 
-                    if (payload && payload.page && payload.limit) {
-                        page = payload.page
-                        limit = payload.limit
-                    }
-                    dispatch('getValidToken', {
-                        serviceId: serviceId,
-                        grant_type: config.GRANT_TYPES_ENUM.SSI_API,
-                        tokenStorageKey: "access_token",
-                        token: accessToken
+            const page = Math.max(1, Number(payload.page) || 1);
+            const limit = 10;
+            const token = await dispatch('getValidToken', {
+                serviceId,
+                grant_type: config.GRANT_TYPES_ENUM.SSI_API,
+                tokenStorageKey: 'access_token',
+                token: accessToken
+            });
+            const url = `${sanitizeUrl(tenantUrl)}/api/v1/credential?page=${page}&limit=${limit}`;
+            const response = await fetch(url, {
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, Origin: '*' }
+            });
+            const json = await response.json();
+            if (!response.ok || json?.error) throw new Error(json?.message?.[0] || json?.message || 'Could not fetch credentials for this service');
 
-                    }).then((token) => {
-                        const url = `${sanitizeUrl(tenantUrl)}/api/v1/credential?page=${page}&limit=${limit}`;
-                        // const url = `${sanitizeUrl('http://localhost:3008')}/api/v1/credential?page=${page}&limit=${limit}`;
-                        const options = {
-                            method: "GET",
-                            headers: {
-                                "Content-Type": "application/json",
-                                "Authorization": `Bearer ${token}`,
-                                "Origin": '*'
-                            }
-                        }
+            const credentials = json?.data || [];
+            const credentialList = credentials.map(item => ({
+                id: item.credentialId,
+                createdAt: item.createdAt,
+                credentialDocument: {},
+                credentialStatus: {},
+                credentialMetadata: {},
+                status: ''
+            }));
+            commit('setCredentialList', { credentialList, totalCount: Number(json.totalCount) || 0 });
 
-                        return fetch(url, {
-                            headers: options.headers
-                        })
-                    })
-                        .then(response => response.json())
-                        .then(json => {
-                            if (json) {
-                                if (json.error) {
-                                    reject(new Error(json.message[0]))
-                                }
-                                if (json.data.length > 0) {
-                                    const payload = json.data.map(x => {
-                                        return {
-                                            id: x.credentialId,
-                                            createdAt: x.createdAt,
-                                            credentialDocument: {},
-                                            credentialStatus: {},
-                                            credentialMetadata: {},
-                                            status: ""
-                                        }
-                                    })
-
-                                    if (getters.getSelectedService) {
-                                        json.data.map(x => {
-                                            dispatch('resolveCredential', { credentialId: x.credentialId })
-                                        })
-                                        commit('setCredentialList', { credentialList: payload, totalCount: json.totalCount })
-                                    }
-
-                                    resolve(json.data)
-                                } else {
-                                    resolve({ credentialList: [], totalCount: 0 })
-                                    commit('setCredentialList', { credentialList: [], totalCount: 0 })
-                                }
-                            } else {
-                                reject(new Error('Could not fetch DID for this service'))
-                            }
-
-                        }).catch(e => {
-                            reject(e)
-                        })
-                }
-            })
-
+            // Resolve this page sequentially to avoid a burst of credential detail requests.
+            for (const credential of credentials) {
+                await dispatch('resolveCredential', { credentialId: credential.credentialId });
+            }
+            return credentials;
         },
 
 

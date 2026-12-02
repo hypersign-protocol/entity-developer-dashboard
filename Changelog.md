@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [3.18.2] - 2026-12-02
+
+### Changed
+
+- DID, schema, and credential list containers now grow with their content up to 600px, keeping pagination closer to shorter lists.
+- DID lists on the DID, schema, credential, and app issuer configuration screens now load 10 at a time as users scroll. DID documents are resolved on demand and cached by SSI service to reduce resolve request bursts and prevent DID data from different services from mixing.
+- The schema page now displays 10 schemas per page and resolves only the selected page. The credential schema picker loads schemas as the user scrolls and resolves a schema only after selection, reusing its cached document when available.
+- The credential page now fetches 10 credentials per page and resolves them sequentially to reduce request bursts.
+
 ## [3.18.1] - 2026-11-30
 
 ### Fixed
@@ -10,7 +19,6 @@
 - Team role presets and permission groups now expose `READ_SESSION`, `WRITE_SESSION_DECISION`, and `DELETE_WIDGET_CONFIG`, so the applicable session decision and widget configuration permissions can be assigned.
 
 ## [3.18.0] - 2026-11-11
-
 ### Added
 
 - Customers can now buy credits themselves from the KYC credits page through a new credit top-up popup. It offers plans per billing region (India in INR, Global in USD), a custom amount, coupons and a link to the Credit Calculator, and payment runs through Razorpay checkout.

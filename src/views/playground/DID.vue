@@ -106,7 +106,7 @@ h5 span {
 
 .scrollit {
   overflow: hidden;
-  height: 600px;
+  max-height: 600px;
 }
 
 .scrollit:hover {
@@ -213,7 +213,7 @@ h5 span {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in didList" :key="row.did">
+            <tr v-for="row in visibleDIDList" :key="row.did">
 
               <!-- <td>
                 <span class="fa-stack fa-sm" v-if="checkIfDomainIsVerified(row.didDocument)" style="font-size:8px">
@@ -253,6 +253,11 @@ h5 span {
             </tr>
           </tbody>
         </table>
+      </div>
+    </div>
+    <div class="row mt-2" v-if="didTotalCount > didPageLimit">
+      <div class="col-md-12 d-flex justify-content-center align-items-center">
+        <PagiNation :pagesCount="Math.ceil(didTotalCount / didPageLimit)" @event-page-number="loadDIDPage" />
       </div>
     </div>
 
@@ -306,10 +311,11 @@ import DomainLinkage from '@hypersign-protocol/domain-linkage-verifier'
 import { mapState, mapGetters, mapActions, mapMutations } from "vuex";
 import LogoUploader from '../../components/element/LogoUploader.vue';
 import AccessDenied from '../AccessDenied.vue';
+import PagiNation from '../../components/Pagination.vue';
 import { isAccessDeniedError } from '../../utils/accessDenied';
 export default {
   name: "DIDs",
-  components: { HfPopUp, StudioSideBar, HfButtons, HfSelect, ToolTip, LogoUploader, AccessDenied },
+  components: { HfPopUp, StudioSideBar, HfButtons, HfSelect, ToolTip, LogoUploader, AccessDenied, PagiNation },
   watch: {
   selectedDid: {
     handler(newValue) {
@@ -324,13 +330,22 @@ export default {
 
 },
   computed: {
-    ...mapGetters('mainStore', ['sessionList']),
+    ...mapGetters('mainStore', ['sessionList', 'getSelectedService']),
     ...mapState({
       didList: state => state.mainStore.didList,
+      didPaginationByService: state => state.mainStore.didPaginationByService,
       containerShift: state => state.playgroundStore.containerShift,
     }),
     isContainerShift() {
       return this.containerShift
+    },
+    didTotalCount() {
+      const key = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
+      return this.didPaginationByService[key]?.totalCount || 0;
+    },
+    visibleDIDList() {
+      const start = (this.didPage - 1) * this.didPageLimit;
+      return this.didList.slice(start, start + this.didPageLimit);
     },
     domainDidLinkTxtRecordText() {
       return `hypersign-link-domain.did=${this.domainDID}`
@@ -355,6 +370,8 @@ export default {
       user: {},
       fullPage: true,
       isLoading: false,
+      didPageLimit: 10,
+      didPage: 1,
       accessDenied: false,
       accessDeniedMsg: '',
       viewDidDocument: "",
@@ -406,7 +423,7 @@ export default {
 
       // appId
       this.isLoading = true
-      await this.fetchDIDsForAService()
+      await this.fetchDIDsForAService({ page: 1, limit: this.didPageLimit, resolve: true })
       this.isLoading = false
     } catch (e) {
       this.isLoading = false
@@ -432,6 +449,17 @@ export default {
       }
 
       this.notifyErr(message);
+    },
+    async loadDIDPage(page) {
+      this.didPage = page;
+      this.isLoading = true;
+      try {
+        await this.fetchDIDsForAService({ page, limit: this.didPageLimit, resolve: true });
+      } catch (e) {
+        this.handleApiError(e, 'GET');
+      } finally {
+        this.isLoading = false;
+      }
     },
 
     linkDomain(row) {
