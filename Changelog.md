@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Switched `hs-ssi-sdk` from the npm release to the Hypersign GitHub repository's `master` branch, with Yarn locking the installed snapshot to a specific commit.
+
 ## [3.18.2] - 2026-12-02
 
 ### Changed
