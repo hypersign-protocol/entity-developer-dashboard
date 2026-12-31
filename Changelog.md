@@ -9,6 +9,7 @@
 ### Changed
 
 - Switched `hs-ssi-sdk` from the npm release to the Hypersign GitHub repository's `master` branch, with Yarn locking the installed snapshot to a specific commit.
+- The Create DID panel now generates the method specific ID as a new Ed25519 public key instead of a UUID.
 
 ## [3.18.2] - 2026-12-02
 
