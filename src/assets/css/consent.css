@@ -1,0 +1,79 @@
+/* Shared by the consent pages (src/views/consent, src/components/consent). Every class starts with
+   cst- because components import this file unscoped. Values: vue2-ui-design-system skill. */
+.cst-page { padding: 16px 15px 64px; color: #273448; }
+.cst-page .app-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px 24px; margin-bottom: 24px; }
+.cst-page .app-page-title { margin: 0 0 4px; color: #263244; font-size: 24px; font-weight: 700; letter-spacing: -.02em; line-height: 1.25; }
+.cst-page .app-page-subtitle { margin: 0; color: #718198; font-size: 13px; line-height: 1.45; }
+
+.cst-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 8px; }
+.cst-page button:disabled { cursor: not-allowed; opacity: .55; }
+
+.cst-card { margin-bottom: 20px; padding: 28px 30px; border: 1px solid #d7e0ea; border-radius: 12px; background: #fff; }
+.cst-section-title { margin: 0; color: #263244; font-size: 16px; font-weight: 700; line-height: 1.35; }
+.cst-section-text { margin: 3px 0 0; color: #718198; font-size: 12px; line-height: 1.5; }
+.cst-section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px 20px; margin-bottom: 18px; }
+
+/* One row of filters above what they filter */
+.cst-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
+.cst-filters .hf-field { flex: 0 1 200px; }
+.cst-filters .hf-field.wide { flex: 1 1 280px; }
+
+.cst-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 10px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.cst-pill .v-icon { color: inherit !important; font-size: 13px !important; }
+.cst-pill.is-success { background: #eaf8f0; color: #218459; }
+.cst-pill.is-warning { background: #fff9ee; color: #956625; }
+.cst-pill.is-error { background: #fef3f2; color: #b42318; }
+.cst-pill.is-info { background: #eef4ff; color: #3538cd; }
+.cst-pill.is-neutral { background: #f1f5f9; color: #64748b; }
+
+.cst-notice { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px; padding: 12px 14px; border-radius: 8px; font-size: 12px; line-height: 1.55; }
+.cst-notice p { margin: 0; }
+.cst-notice .v-icon { color: inherit !important; }
+.cst-notice.is-error { border: 1px solid #fecdca; background: #fef3f2; color: #b42318; }
+.cst-notice.is-warning { border: 1px solid #efd4a5; background: #fff9ee; color: #956625; }
+.cst-notice.is-info { border: 1px solid #c7d7fe; background: #eef4ff; color: #3538cd; }
+.cst-notice.is-muted { border: 1px solid #e4e7ec; background: #f8fafc; color: #475467; }
+
+.cst-table-wrap { overflow-x: auto; border: 1px solid #dbe3ef; border-radius: 10px; background: #fff; }
+.cst-table { width: 100%; margin: 0; border-collapse: collapse; color: #273448; font-size: 12px; }
+.cst-table th { padding: 10px 14px; border-bottom: 1px solid #e5e7eb; background: #f8fafc; color: #64748b; font-size: 11px; font-weight: 700; text-align: left; white-space: nowrap; }
+.cst-table td { padding: 12px 14px; border-bottom: 1px solid #eef2f6; vertical-align: middle; }
+.cst-table tbody tr:last-child td { border-bottom: 0; }
+.cst-table tbody tr:hover { background: #f8fafc; }
+.cst-table .is-number { text-align: right; font-variant-numeric: tabular-nums; }
+
+.cst-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.cst-muted { color: #8793a5; }
+.cst-copy { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border: 0; border-radius: 5px; background: transparent; }
+.cst-copy:hover { background: #edf2f7; }
+.cst-copy .v-icon { color: #8793a5 !important; font-size: 14px !important; }
+
+/* Details pages */
+.cst-back { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 12px; padding: 0; border: 0; background: transparent; color: #5e6d82; font-size: 13px; font-weight: 600; }
+.cst-back:hover { color: #263244; }
+.cst-page .app-page-title { overflow-wrap: anywhere; }
+.cst-id { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; overflow-wrap: anywhere; }
+.cst-facts { display: grid; grid-template-columns: 1fr 2fr 1.4fr 1.2fr; gap: 16px 28px; margin: 0; }
+.cst-facts dt { color: #8793a5; font-size: 11px; font-weight: 600; }
+.cst-facts dd { margin: 3px 0 0; color: #263244; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.cst-facts-id { display: block; font-weight: 400; }
+@media (max-width: 900px) {
+  .cst-facts { grid-template-columns: 1fr 1fr; }
+  .cst-facts .wide { grid-column: 1 / -1; }
+}
+
+/* Same segmented control as Settings */
+.cst-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 4px; border: 1px solid #d8e0ea; border-radius: 9px; background: #edf2f7; }
+.cst-tabs button { height: 32px; padding: 0 13px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: #64748b; font-size: 12px; font-weight: 700; }
+.cst-tabs button:hover:not(.active) { color: #344054; }
+.cst-tabs button.active { border-color: #c7d5e8; background: #fff; color: #2563dc; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); }
+
+.cst-loading { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 160px; color: #718198; font-size: 13px; }
+/* Keeps the last result in place while the next one loads */
+.cst-refreshing { opacity: .55; pointer-events: none; transition: opacity .15s ease; }
+
+@media (max-width: 650px) {
+  .cst-page .app-page-header, .cst-section-head { flex-direction: column; }
+  .cst-card { padding: 20px 16px; }
+  .cst-filters .hf-field, .cst-filters .hf-field.wide { flex: 1 1 100%; }
+}

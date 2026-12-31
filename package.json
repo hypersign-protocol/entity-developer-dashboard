@@ -1,6 +1,6 @@
 {
   "name": "entity-developer-dashboard",
-  "version": "3.18.2",
+  "version": "3.19.0",
   "private": true,
   "scripts": {
     "serve": "vue-cli-service serve --mode production",
@@ -47,7 +47,7 @@
     "echarts": "^6.0.0",
     "fs": "^0.0.1-security",
     "gh-pages": "^1.2.0",
-    "hs-ssi-sdk": "^7.0.1",
+    "hs-ssi-sdk": "git+https://github.com/hypersign-protocol/hid-ssi-js-sdk.git#master",
     "html2canvas": "^1.4.1",
     "i18n-iso-countries": "^7.14.0",
     "jsonld": "^8.3.2",

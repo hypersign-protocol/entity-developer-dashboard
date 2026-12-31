@@ -29,6 +29,10 @@ const PAGE_ACCESS = [
   { prefix: '/studio/widget-config/', service: SERVICE.KYC, access: 'READ_WIDGET_CONFIG' },
   { prefix: '/studio/business/', service: SERVICE.KYC, access: 'READ_COMPANY' },
   { prefix: '/studio/kyb-widget-config/', service: SERVICE.KYC, access: 'READ_WIDGET_CONFIG' },
+  { prefix: '/studio/consent/dashboard/', service: SERVICE.KYC, access: 'READ_CONSENT_RECORD' },
+  { prefix: '/studio/consent/notices/', service: SERVICE.KYC, access: 'READ_CONSENT_NOTICE' },
+  { prefix: '/studio/consent/requests/', service: SERVICE.KYC, access: 'READ_CONSENT_REQUEST' },
+  { prefix: '/studio/consent/records/', service: SERVICE.KYC, access: 'READ_CONSENT_REQUEST' },
   // The ID verifier page starts by loading the KYC widget configurations
   { prefix: '/studio/kyc-webpage-generator/', service: SERVICE.KYC, access: 'READ_WIDGET_CONFIG' },
   { prefix: '/studio/developer/webhook/', service: SERVICE.KYC, access: 'READ_WEBHOOK_CONFIG' },
