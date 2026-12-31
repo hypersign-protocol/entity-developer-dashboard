@@ -11,6 +11,12 @@ export const NAV = {
         BUSINESSES: "Verifications",
         KYB_WIDGET: "Widget Config",
     },
+    CONSENT: {
+        TITLE: "Consent",
+        DASHBOARD: "Dashboard",
+        NOTICES: "Notices",
+        RECORDS: "Consents",
+    },
     DEVELOPERS_HUB: {
         TITLE: "Developer Hub",
         API_KEY: "API Keys",

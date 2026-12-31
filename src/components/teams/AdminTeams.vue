@@ -502,6 +502,7 @@ export default {
                 { label: 'General',               icon: 'mdi-star-outline',             iconColor: '#6366f1', keys: ['ALL'] },
                 { label: 'Session & Users',        icon: 'mdi-account-multiple-outline', iconColor: '#3b82f6', keys: ['READ_VERIFIED_USER', 'READ_SESSION', 'WRITE_SESSION_DECISION'] },
                 { label: 'Widget Config',          icon: 'mdi-widgets-outline',          iconColor: '#059669', keys: ['READ_WIDGET_CONFIG', 'WRITE_WIDGET_CONFIG', 'UPDATE_WIDGET_CONFIG', 'DELETE_WIDGET_CONFIG'] },
+                { label: 'Consent',                icon: 'mdi-file-sign',                iconColor: '#2563dc', keys: ['READ_CONSENT_NOTICE', 'WRITE_CONSENT_NOTICE', 'READ_CONSENT_REQUEST', 'WRITE_CONSENT_REQUEST', 'READ_CONSENT_RECORD'] },
                 { label: 'Webhook Config',         icon: 'mdi-webhook',                  iconColor: '#0891b2', keys: ['WRITE_WEBHOOK_CONFIG', 'READ_WEBHOOK_CONFIG', 'UPDATE_WEBHOOK_CONFIG', 'DELETE_WEBHOOK_CONFIG'] },
                 { label: 'Analytics & Usage',      icon: 'mdi-chart-bar',                iconColor: '#d97706', keys: ['READ_ANALYTICS', 'READ_USAGE'] },
                 { label: 'Credit',                 icon: 'mdi-credit-card-outline',      iconColor: '#dc2626', keys: ['READ_CREDIT'] },
