@@ -307,6 +307,7 @@ import StudioSideBar from "../../components/element/StudioSideBar.vue";
 import HfButtons from "../../components/element/HfButtons.vue"
 import HfSelect from "../../components/element/HfSelect.vue"
 import ToolTip from "../../components/element/ToolTip.vue"
+import { Ed25519VerificationKey2020 } from '@digitalbazaar/ed25519-verification-key-2020'
 import DomainLinkage from '@hypersign-protocol/domain-linkage-verifier'
 import { mapState, mapGetters, mapActions, mapMutations } from "vuex";
 import LogoUploader from '../../components/element/LogoUploader.vue';
@@ -803,8 +804,16 @@ export default {
       }
     },
 
-    generateRandomMethodSepcificId() {
-      this.did.methodSpecificId = self.crypto.randomUUID()
+    // Only the public key is used, as a unique id (z6Mk...). The DID's actual keys are created by the backend.
+    async generateRandomMethodSepcificId() {
+      try {
+        const { publicKeyMultibase } = await Ed25519VerificationKey2020.generate()
+        if (!this.isEditing) {
+          this.did.methodSpecificId = publicKeyMultibase
+        }
+      } catch (e) {
+        this.notifyErr('Could not generate a method specific id')
+      }
     },
     getMethodSpecificId(didDoc) {
       const did = didDoc?.didDocument?.id || didDoc.did;
