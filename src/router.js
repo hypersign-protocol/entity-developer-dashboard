@@ -34,6 +34,11 @@ const ServiceConfig = () => import('./views/ServiceConfig.vue')
 const AccessDenied = () => import('./views/AccessDenied.vue')
 const UserAnalytics = () => import('./views/analytics/UserAnalytics.vue')
 const ReusableIdentity = () => import('./views/solutions/ReusableIdentity.vue')
+const ConsentDashboard = () => import('./views/consent/ConsentDashboard.vue')
+const ConsentNotices = () => import('./views/consent/ConsentNotices.vue')
+const ConsentRequestDetails = () => import('./views/consent/ConsentRequestDetails.vue')
+const ConsentRecords = () => import('./views/consent/ConsentRecords.vue')
+const ConsentRecordDetails = () => import('./views/consent/ConsentRecordDetails.vue')
 Vue.use(Router)
 
 const router = new Router({
@@ -336,6 +341,51 @@ const router = new Router({
       meta: {
         requiresAuth: true,
         title: `${config.app.name} - User Analytics`
+      }
+    },
+    {
+      path: '/studio/consent/dashboard/:appId',
+      name: 'ConsentDashboard',
+      component: ConsentDashboard,
+      meta: {
+        requiresAuth: true,
+        title: `${config.app.name} - Consent Dashboard`
+      }
+    },
+    {
+      path: '/studio/consent/notices/:appId',
+      name: 'ConsentNotices',
+      component: ConsentNotices,
+      meta: {
+        requiresAuth: true,
+        title: `${config.app.name} - Consent Notices`
+      }
+    },
+    {
+      path: '/studio/consent/records/:appId',
+      name: 'ConsentRecords',
+      component: ConsentRecords,
+      meta: {
+        requiresAuth: true,
+        title: `${config.app.name} - Consents`
+      }
+    },
+    {
+      path: '/studio/consent/requests/:appId/:requestId',
+      name: 'ConsentRequestDetails',
+      component: ConsentRequestDetails,
+      meta: {
+        requiresAuth: true,
+        title: `${config.app.name} - Consent Request Details`
+      }
+    },
+    {
+      path: '/studio/consent/records/:appId/:recordId',
+      name: 'ConsentRecordDetails',
+      component: ConsentRecordDetails,
+      meta: {
+        requiresAuth: true,
+        title: `${config.app.name} - Consent Details`
       }
     },
     {

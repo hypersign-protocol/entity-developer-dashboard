@@ -993,6 +993,14 @@ export default {
           ];
           menu.push({ href: "", title: EN.NAV.BUSINESS_VERIFICATION.TITLE, icon: "mdi mdi-domain", child: bvChildren });
 
+          // Consent
+          const consentChildren = [
+            { href: "/studio/consent/dashboard/" + appId, title: EN.NAV.CONSENT.DASHBOARD, icon: "mdi mdi-chart-box-outline" },
+            { href: "/studio/consent/notices/" + appId, title: EN.NAV.CONSENT.NOTICES, icon: "mdi mdi-file-document-outline" },
+            { href: "/studio/consent/records/" + appId, title: EN.NAV.CONSENT.RECORDS, icon: "mdi mdi-format-list-checks", alias: ["/studio/consent/records/:appId/:recordId", "/studio/consent/requests/:appId/:requestId"], exactPath: true },
+          ];
+          menu.push({ href: "", title: EN.NAV.CONSENT.TITLE, icon: "mdi mdi-file-sign", child: consentChildren });
+
           // Solutions
           const solChildren = [
             { href: "/studio/kyc-webpage-generator/" + appId, title: EN.NAV.SOLUTIONS.KYC_VERIFIER_CONFIGURATION, icon: "mdi mdi-web" },
