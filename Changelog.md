@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [3.19.0] - 2026-12-31
+
 ### Added
 - Added a Consent section to the ID service menu, after Business, with three pages. Dashboard shows how many people were asked and agreed, and the consents recorded per day by notice version. Notices creates, replaces and archives the notices people agree to. Consents lists every request with its status (waiting for the user, agreed or expired), and opens its details so far: what was asked, and once agreed the timeline, signed documents, auditor check and exportable record.
 - Team roles can include the consent permissions.
