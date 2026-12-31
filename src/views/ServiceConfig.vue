@@ -123,10 +123,19 @@
             <div class="identity-fields">
               <div class="detail-field">
                 <label>Issuer DID <span class="required-marker" aria-hidden="true">*</span></label>
-                <select v-if="isEditing && editingSection === 'issuer'" v-model="formData.issuerDid" class="hf-input hf-mono" required @change="resolveDid($event)">
-                  <option value="" disabled>Select a DID</option>
-                  <option v-for="did in associatedSSIServiceDIDs" :key="did" :value="did">{{ did }}</option>
-                </select>
+                <HfSelect
+                  v-if="isEditing && editingSection === 'issuer'"
+                  id="service-issuer-did"
+                  v-model="formData.issuerDid"
+                  :options="associatedSSIServiceDIDOptions"
+                  placeholder="Select a DID"
+                  :has-more="associatedSSIServiceDIDs.length < didTotalCount"
+                  :scroll-only="true"
+                  :loading="isLoadingDIDPage"
+                  required
+                  @load-more="loadMoreDIDs"
+                  @change="onIssuerDIDSelected"
+                />
                 <div v-else class="copy-value read-only-value">
                   <code>{{ formData.issuerDid || 'Not configured' }}</code>
                   <button v-if="formData.issuerDid" type="button" class="copy-icon-button" title="Copy Issuer DID" aria-label="Copy Issuer DID" @click="copyToClip(formData.issuerDid, 'Issuer DID')">
@@ -350,6 +359,7 @@
 
 <script>
 import HfPopUp from '../components/element/hfPopup.vue';
+import HfSelect from '../components/element/HfSelect.vue';
 import UtilsMixin from '../mixins/utils';
 import messages from '../mixins/messages';
 import { mapGetters, mapActions, mapMutations, mapState } from 'vuex/dist/vuex.common.js';
@@ -361,7 +371,7 @@ import GoLivePanel from '../components/production/GoLivePanel.vue';
 
 export default {
   name: 'ServiceConfig',
-  components: { HfPopUp, LogoUploader, CorsChipsInput, LoadIng, GoLivePanel },
+  components: { HfPopUp, HfSelect, LogoUploader, CorsChipsInput, LoadIng, GoLivePanel },
   mixins: [UtilsMixin],
   data() {
     return {
@@ -379,6 +389,10 @@ export default {
       appIdToGenerateSecret: '',
       linkedAppErrorMessage: '',
       associatedSSIServiceDIDs: [],
+      associatedSSIServiceId: null,
+      didPageLimit: 10,
+      didPageCursor: 1,
+      isLoadingDIDPage: false,
       issuerVerificationMethodIds: [],
       formData: { whitelistedCors: [] },
       backupData: null,
@@ -393,6 +407,8 @@ export default {
     ...mapState({
       widgetConfig: state => state.mainStore.widgetConfig,
       kybWidgetConfig: state => state.mainStore.kybWidgetConfig,
+      didPaginationByService: state => state.mainStore.didPaginationByService,
+      didListsByService: state => state.mainStore.didListsByService,
     }),
     formattedErrorMessage() {
       return this.linkedAppErrorMessage.replace(/\n/g, '<br>');
@@ -405,6 +421,13 @@ export default {
       if (!this.formData.issuerVerificationMethodId || !this.issuerVerificationMethodIds.length) return null;
       const method = this.issuerVerificationMethodIds.find(item => item.id === this.formData.issuerVerificationMethodId);
       return method ? method.type : null;
+    },
+    didTotalCount() {
+      const service = this.getAssociatedSSIService();
+      return service ? this.didPaginationByService?.[String(service.appId)]?.totalCount || 0 : 0;
+    },
+    associatedSSIServiceDIDOptions() {
+      return this.associatedSSIServiceDIDs.map(did => ({ value: did, text: did }));
     },
   },
   created() {
@@ -456,7 +479,12 @@ export default {
     },
     async prepareIdentityEditor() {
       await this.ensureWidgetConfigsLoaded();
-      if (!this.associatedSSIServiceDIDs.length) await this.fetchDIDs();
+      const service = this.getAssociatedSSIService();
+      if (this.associatedSSIServiceId !== service?.appId) {
+        this.associatedSSIServiceDIDs = [];
+        this.didPageCursor = 1;
+        await this.fetchDIDs();
+      }
       if (this.formData.issuerDid) await this.resolveDid(this.formData.issuerDid);
     },
     async fetchDIDs() {
@@ -464,8 +492,13 @@ export default {
         const service = this.getAssociatedSSIService();
         if (!service) throw new Error('No associated SSI service found');
         this.isLoading = true;
-        const result = await this.fetchDIDsForAService({ tenantUrl: service.tenantUrl, accessToken: service.access_token, serviceId: service.appId });
+        const result = await this.fetchDIDsForAService({
+          tenantUrl: service.tenantUrl, accessToken: service.access_token,
+          serviceId: service.appId, page: 1, limit: this.didPageLimit, useCache: true
+        });
+        this.associatedSSIServiceId = service.appId;
         this.associatedSSIServiceDIDs = Array.isArray(result) ? result : [];
+        this.didPageCursor = Math.max(1, Math.ceil(this.associatedSSIServiceDIDs.length / this.didPageLimit));
         if (!this.associatedSSIServiceDIDs.length) this.notifyErr('No DIDs found for the associated SSI service');
       } catch (error) {
         this.notifyErr(error.message);
@@ -476,14 +509,18 @@ export default {
     async resolveDid(event) {
       try {
         const did = typeof event === 'string' ? event : event.target.value;
-        // A new DID picked by the user: the old verification method belongs to the previous DID
-        if (typeof event !== 'string') this.formData.issuerVerificationMethodId = '';
         if (!did) {
           this.issuerVerificationMethodIds = [];
           return;
         }
         const service = this.getAssociatedSSIService();
         if (!service) throw new Error('No associated SSI service found');
+        const cached = Object.values(this.didListsByService?.[String(service.appId)] || {})
+          .flat().find(item => item.did === did && item.didDocument?.verificationMethod);
+        if (cached) {
+          this.issuerVerificationMethodIds = cached.didDocument.verificationMethod.filter(Boolean);
+          return;
+        }
         this.isLoading = true;
         const document = await this.resolveDIDForAKycService({ tenantUrl: service.tenantUrl, accessToken: service.access_token, did, serviceId: service.appId });
         if (!document?.verificationMethod) throw new Error('DID document has no verification methods.');
@@ -492,6 +529,29 @@ export default {
         this.notifyErr(error.message);
       } finally {
         this.isLoading = false;
+      }
+    },
+    async onIssuerDIDSelected(did) {
+      this.formData.issuerVerificationMethodId = '';
+      await this.resolveDid(did);
+    },
+    async loadMoreDIDs() {
+      if (this.isLoadingDIDPage || this.associatedSSIServiceDIDs.length >= this.didTotalCount) return;
+      const service = this.getAssociatedSSIService();
+      if (!service) return;
+      this.isLoadingDIDPage = true;
+      const nextPage = this.didPageCursor + 1;
+      try {
+        const dids = await this.fetchDIDsForAService({
+          tenantUrl: service.tenantUrl, accessToken: service.access_token,
+          serviceId: service.appId, page: nextPage, limit: this.didPageLimit, useCache: true
+        });
+        this.associatedSSIServiceDIDs = [...new Set([...this.associatedSSIServiceDIDs, ...dids])];
+        this.didPageCursor = nextPage;
+      } catch (error) {
+        this.notifyErr(error.message);
+      } finally {
+        this.isLoadingDIDPage = false;
       }
     },
     async startEdit(section) {

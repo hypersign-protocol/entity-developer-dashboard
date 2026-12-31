@@ -69,7 +69,7 @@ h5 span {
 
 .scrollit {
   overflow: hidden;
-  height: 600px;
+  max-height: 600px;
 }
 
 .scrollit:hover {
@@ -124,24 +124,18 @@ h5 span {
             <div class="" v-if="isEdit === false">
               <tool-tip infoMessage="Enter DID to whome you are issuing credential"></tool-tip>
               <label for="fordid"><strong>Subject DID<span style="color: red">*</span>:</strong></label>
-              <div class="input-group mb-3">
-                <!-- <input type="text" class="form-control" placeholder="did:hid:123123123123" v-model="holderDid" /> -->
-                <input
-                    list="subjectDidList"
-                    id="fordid"
-                    class="custom-select custom-select-md form-control"
-                    placeholder="Enter or select a DID"
-                    v-model="holderDid"
-                  />
-                <datalist id="subjectDidList" v-if="associatedSSIServiceDIDs && associatedSSIServiceDIDs.length > 0">
-                  <option
-                    v-for="did in associatedSSIServiceDIDs"
-                    :value="did.includes('|') ? did.split('|')[1].trim() : did.trim()"
-                    :key="did"
-                  >
-                    {{ did }}
-                  </option>
-                </datalist>
+              <div class="mb-3">
+                <HfSelect
+                  id="fordid"
+                  v-model="holderDid"
+                  :options="associatedSSIServiceDIDOptions"
+                  placeholder="Enter or select a DID"
+                  :allow-custom="true"
+                  :has-more="didList.length < didTotalCount"
+                  :scroll-only="true"
+                  :loading="isLoadingDIDPage"
+                  @load-more="loadMoreDIDs"
+                />
                 <!-- <div
                         class="input-group-append"
                         @click="getSelfDIDAsSubject()"
@@ -167,12 +161,17 @@ h5 span {
                   <tool-tip infoMessage="Select issuer DID who will be author of this schema"></tool-tip>
                   <label for="selectService"><strong>Select Issuer DID<span style="color: red">*</span>:
                     </strong></label>
-                  <select class="custom-select" id="selectService" v-model="issuerDid" @change="resolveDid($event)">
-                    <option value="">Select a DID</option>
-                    <option v-for="did in associatedSSIServiceDIDs"  :value="did.includes('|') ? did.split('|')[1].trim() : did.trim()" :key="did">
-                      {{ did }}
-                    </option>
-                  </select>
+                  <HfSelect
+                    id="credential-issuer-did"
+                    v-model="issuerDid"
+                    :options="associatedSSIServiceDIDOptions"
+                    placeholder="Select a DID"
+                    :has-more="didList.length < didTotalCount"
+                    :scroll-only="true"
+                    :loading="isLoadingDIDPage"
+                    @load-more="loadMoreDIDs"
+                    @change="resolveDid"
+                  />
                 </div>
 
                 <div class="" v-if="issuerDid">
@@ -204,17 +203,17 @@ h5 span {
                   <tool-tip infoMessage="Select Schema to issue credential"></tool-tip>
                   <label for="forselectschema"><strong>SchemaId<span style="color: red">*</span>:</strong></label>
 
-                  <input list="schema" class="custom-select custom-select custom-select-md form-control"
-                    placeholder="Enter a SchemaId" v-model="selectedSchema"
-                    @input="debouncedSchemaChange(selectedSchema)"
-                     />
-                  <datalist id="schema">
-                    <option v-for="schema in schemaIdsList" :key="schema.value"
-                     :value="schema.value"
-                      class="form-control">
-                      {{ schema.text }}
-                    </option>
-                  </datalist>
+                  <HfSelect
+                    id="credential-schema"
+                    v-model="selectedSchema"
+                    :options="schemaSelectOptions"
+                    placeholder="Enter or select a schema"
+                    :has-more="schemaList.length < schemaTotalCount"
+                    :scroll-only="true"
+                    :loading="isLoadingSchemaPage"
+                    @load-more="loadMoreSchemas"
+                    @change="onSchemaSelected"
+                  />
                   <!-- <span
                       class="goschema"
                       v-if="selectOptions.length === 1"
@@ -482,6 +481,7 @@ h5 span {
 import fetch from "node-fetch";
 import UtilsMixin from "../../mixins/utils";
 import HfPopUp from "../../components/element/hfPopup.vue";
+import HfSelect from "../../components/element/HfSelect.vue";
 import StudioSideBar from "../../components/element/StudioSideBar.vue";
 import HfButtons from "../../components/element/HfButtons.vue";
 import EventBus from "../../eventbus";
@@ -507,6 +507,7 @@ export default {
     HfButtons,
     ToolTip,
     PagiNation,
+    HfSelect,
     // Datepicker,
     VueQr,
     AccessDenied
@@ -531,14 +532,37 @@ export default {
     ...mapState({
       totalCredentialCount: state => state.mainStore.totalCredentialCount,
       schemaList: state => state.mainStore.schemaList,
+      schemaPaginationByService: state => state.mainStore.schemaPaginationByService,
+      schemaListsByService: state => state.mainStore.schemaListsByService,
       credentialList: state => state.mainStore.credentialList,
       didList: state => state.mainStore.didList,
+      didPaginationByService: state => state.mainStore.didPaginationByService,
       vcList: (state) => state.playgroundStore.vcList,
       containerShift: (state) => state.playgroundStore.containerShift,
       selectedOrgDid: (state) => state.playgroundStore.selectedOrgDid,
     }),
+    ...mapGetters('mainStore', ['getSelectedService']),
+    didTotalCount() {
+      const key = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
+      return this.didPaginationByService?.[key]?.totalCount || 0;
+    },
+    schemaTotalCount() {
+      const key = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
+      return this.schemaPaginationByService?.[key]?.totalCount || 0;
+    },
+    schemaSelectOptions() {
+      return this.schemaList.filter(schema => schema.id).map(schema => ({
+        value: schema.id,
+        text: schema.schemaDocument?.name
+          ? `${schema.schemaDocument.name} {${UtilsMixin.methods.truncate(schema.id, 60)}}`
+          : schema.id
+      }));
+    },
     associatedSSIServiceDIDs() {
-      return this.didList.filter(x => x.status == 'Registered').map(x => x.name ? `${x.name} | ${x.did}` : x.did)
+      return this.didList.map(x => x.name ? `${x.name} | ${x.did}` : x.did)
+    },
+    associatedSSIServiceDIDOptions() {
+      return this.didList.map(x => ({ value: x.did, text: x.name ? `${x.name} | ${x.did}` : x.did }));
     },
     selectOptions() {
       return this.listOfAllSchemaOptions;
@@ -646,31 +670,16 @@ export default {
       errorMessage:"",
       selectedCredential:"",
       currentPage: 1,
-      pageLimit: 50,
+      pageLimit: 10,
+      didPageLimit: 10,
+      didPageCursor: 1,
+      isLoadingDIDPage: false,
+      schemaPageLimit: 10,
+      schemaPageCursor: 1,
+      isLoadingSchemaPage: false,
     };
   },
-    async mounted() {
-    try {
-     const schemaIds=this.schemaList.map(schema=>{
-        if(schema.id&&schema.id!==undefined && schema.status === 'Registered'){
-          return {
-            text:schema.schemaDocument.name + " "+ `{${UtilsMixin.methods.truncate(schema.id, 60)}}`,
-            value:schema.id
-        }
-        }
-        else{
-          return null
-        }
-      })
-      this.schemaIdsList = schemaIds.filter(x => x)
-      this.schemaIdsList.unshift({ value: null, text: "Please select a schema" })
-      return this.schemaIdsList;
-    } catch (error) {
-      return this.notifyErr(error.message)
-    }
-  },
   async created() {
-      this.debouncedSchemaChange = this.debounce(this.OnSchemaSelectDropDownChange, 400);
       // const usrStr = localStorage.getItem("user");
       this.user = this.getUserDetails;
       this.updateSideNavStatus(true);
@@ -693,6 +702,7 @@ export default {
       'issueCredentialForAService',
       'updateCredentialForAService'
     ]),
+    ...mapActions('mainStore', ['fetchDIDsForAService', 'resolveDIDForAService']),
     ...mapMutations("mainStore", ['updateACredential']),
     ...mapActions("playgroundStore", [
       "upsertAcredentialAction",
@@ -708,9 +718,43 @@ export default {
       this.currentPage = pageNumber;
       this.initComponent();
     },
+    async loadMoreDIDs() {
+      if (this.isLoadingDIDPage || this.didList.length >= this.didTotalCount) return;
+      this.isLoadingDIDPage = true;
+      const nextPage = this.didPageCursor + 1;
+      try {
+        await this.fetchDIDsForAService({ page: nextPage, limit: this.didPageLimit });
+        this.didPageCursor = nextPage;
+      } catch (e) {
+        this.handleApiError(e, 'GET');
+      } finally {
+        this.isLoadingDIDPage = false;
+      }
+    },
+    async loadMoreSchemas() {
+      if (this.isLoadingSchemaPage || this.schemaList.length >= this.schemaTotalCount) return;
+      this.isLoadingSchemaPage = true;
+      const nextPage = this.schemaPageCursor + 1;
+      try {
+        await this.fetchSchemaList({ page: nextPage, limit: this.schemaPageLimit, useCache: true });
+        this.schemaPageCursor = nextPage;
+      } catch (e) {
+        this.handleApiError(e, 'GET');
+      } finally {
+        this.isLoadingSchemaPage = false;
+      }
+    },
+    async onSchemaSelected(schemaId) {
+      this.selectedSchema = schemaId;
+      await this.OnSchemaSelectDropDownChange(schemaId);
+    },
     async initComponent(){
       try {
       this.isLoading = true;
+      await this.fetchDIDsForAService({ page: 1, limit: this.didPageLimit });
+      this.didPageCursor = Math.max(1, Math.ceil(this.didList.length / this.didPageLimit));
+      await this.fetchSchemaList({ page: 1, limit: this.schemaPageLimit, useCache: true });
+      this.schemaPageCursor = Math.max(1, Math.ceil(this.schemaList.length / this.schemaPageLimit));
       await this.fetchCredentialList({ page: this.currentPage, limit: this.pageLimit });
       this.isLoading = false
     } catch (e) {
@@ -834,7 +878,14 @@ export default {
       this.issuerVerificationMethodId = ""
       const didDocId=event?.target?.value || event
       const did = didDocId?.trim()
-      const didDocument = this.didList.find(x => x.did == did)?.didDocument
+      let didEntry = this.didList.find(x => x.did === did);
+      try {
+        if (!didEntry?.didDocument?.verificationMethod) {
+          await this.resolveDIDForAService(did);
+          didEntry = this.didList.find(x => x.did === did);
+        }
+      } catch (e) { return this.notifyErr(e.message); }
+      const didDocument = didEntry?.didDocument
       this.issuerVerificationMethodIds = didDocument ? didDocument.verificationMethod : [];
     },
 
@@ -1180,8 +1231,17 @@ export default {
         if (event) {
           this.issueCredAttributes = [];
           this.isLoading = true;
-          let selectedSchemas = await this.resolveSchema(event);
+          const serviceKey = String(this.getSelectedService?.appId || this.getSelectedService?.tenantUrl || '');
+          let selectedSchemas = Object.values(this.schemaListsByService?.[serviceKey] || {})
+            .flat().find(schema => schema.id === event && schema.schemaDocument?.schema);
+          if (!selectedSchemas) selectedSchemas = await this.resolveSchema(event);
           if(selectedSchemas && selectedSchemas?.schemaDocument && selectedSchemas?.schemaDocument?.schema){
+            if (selectedSchemas.status !== 'Registered') {
+              this.issueCredAttributes = [];
+              this.isLoading = false;
+              this.notifyErr('Select a registered schema to issue a credential.');
+              return;
+            }
             const schemaMap = selectedSchemas.schemaDocument.schema.properties;
             const requiredFields = selectedSchemas.schemaDocument.schema.required;
             this.issueCredentialType = selectedSchemas.schemaDocument.name;

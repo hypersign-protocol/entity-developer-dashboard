@@ -1039,7 +1039,8 @@ export default {
             const payload = {
               tenantUrl: associatedSSIService.tenantUrl,
               accessToken: associatedSSIService.access_token,
-              serviceId: associatedSSIService.appId
+              serviceId: associatedSSIService.appId,
+              allPages: true
             };
             this.isLoading = true;
             const allDIDs = await this.fetchDIDsForAService(payload);

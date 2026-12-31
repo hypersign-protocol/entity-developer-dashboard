@@ -6,15 +6,27 @@
 - Added a Consent section to the ID service menu, after Business, with three pages. Dashboard shows how many people were asked and agreed, and the consents recorded per day by notice version. Notices creates, replaces and archives the notices people agree to. Consents lists every request with its status (waiting for the user, agreed or expired), and opens its details so far: what was asked, and once agreed the timeline, signed documents, auditor check and exportable record.
 - Team roles can include the consent permissions.
 
-## [3.18.1] - 2026-11-25
+### Changed
+
+- Switched `hs-ssi-sdk` from the npm release to the Hypersign GitHub repository's `master` branch, with Yarn locking the installed snapshot to a specific commit.
+
+## [3.18.2] - 2026-12-02
+
+### Changed
+
+- DID, schema, and credential list containers now grow with their content up to 600px, keeping pagination closer to shorter lists.
+- DID lists on the DID, schema, credential, and app issuer configuration screens now load 10 at a time as users scroll. DID documents are resolved on demand and cached by SSI service to reduce resolve request bursts and prevent DID data from different services from mixing.
+- The schema page now displays 10 schemas per page and resolves only the selected page. The credential schema picker loads schemas as the user scrolls and resolves a schema only after selection, reusing its cached document when available.
+- The credential page now fetches 10 credentials per page and resolves them sequentially to reduce request bursts.
+
+## [3.18.1] - 2026-11-30
 
 ### Fixed
+
 - Company approve and reject actions now use the dedicated `PATCH /api/v1/e-kyb/verification/company/:id/status` endpoint, include rejection reasons and dashboard credentials, and no longer send the SSI access token.
 - Team role presets and permission groups now expose `READ_SESSION`, `WRITE_SESSION_DECISION`, and `DELETE_WIDGET_CONFIG`, so the applicable session decision and widget configuration permissions can be assigned.
 
-
 ## [3.18.0] - 2026-11-11
-
 ### Added
 
 - Customers can now buy credits themselves from the KYC credits page through a new credit top-up popup. It offers plans per billing region (India in INR, Global in USD), a custom amount, coupons and a link to the Credit Calculator, and payment runs through Razorpay checkout.
@@ -51,30 +63,34 @@
 - Fixed popups on the Credentials page, where opening Send Credential also opened the other popups.
 - Fixed the schema picker in the presentation template form, which did not show up.
 - Changing the Issuer DID in App configuration now clears the verification method, so a method from the previous DID can't be saved with the new one.
+
 ## [3.17.0] - 2026-10-15
+
 ### Changed
 
-- Added new document type  `TaxRegistrationDocument`in kyb widget
+- Added new document type `TaxRegistrationDocument`in kyb widget
 - Made all document related field configurable
 - Added configurable company fields so businesses are asked to provide only the information selected for verification.
 - Made compliance check configurable
 - Approve and reject button is always visible
 
 ## [3.16.0] - 2026-10-09
+
 - Added Id service credit calculator
 
 ## [3.15.6] - 2026-10-2
 
 ### Changed
-- Made website mandatory field in onoarding form 
-- Added badges in getting started page 
-- Fixed loader design while login
 
+- Made website mandatory field in onoarding form
+- Added badges in getting started page
+- Fixed loader design while login
 
 ## [3.15.5] - 2026-10-1
 
 ### Changed
-- Updated text and action links of getting started page. 
+
+- Updated text and action links of getting started page.
 - Added ref=memebers to support direct rediction to the team mate tab in setting
 
 ## [3.15.4] - 2026-09-30
@@ -105,6 +121,28 @@
 - Fixed user avatar colors changing while searching.
 
 ## [3.15.1] - 2026-09-18
+
+### Fixed
+
+- Fixed login will not allow /studio/login authenticated users
+
+## [3.15.0] - 2026-09-16
+
+### Added
+
+- Improved User and Attempt Details UI.
+
+## [3.15.2] - 2026-09-21
+
+### Added
+
+- Added user search by name, user ID, session ID, and email.
+
+### Fixed
+
+- Fixed user avatar colors changing while searching.
+
+## [3.15.1] - 2026-09-18 
 
 ### Fixed
 

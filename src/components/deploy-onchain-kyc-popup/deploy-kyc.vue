@@ -224,6 +224,7 @@ export default {
         ...mapActions("mainStore", [
             "updateAnAppOnServer",
             "fetchDIDsForAService",
+            "resolveDIDForAService",
             "generateDIDProof",
             "createMasterWallet"
         ]),
@@ -286,6 +287,8 @@ export default {
                         const payload = {
                             tenantUrl: associatedSSIService.tenantUrl,
                             accessToken: associatedSSIService.access_token,
+                            serviceId: associatedSSIService.appId,
+                            allPages: true,
                         };
                         this.isLoading = true;
                         const allDIDs = await this.fetchDIDsForAService(payload);
@@ -400,7 +403,13 @@ export default {
 
         async dummyGetDidDocAndProofs() {
             const did = this.selectedIssuerDID;
-            const didDocument = this.didList.find(x => x.did == did)?.didDocument;
+            let didEntry = this.didList.find(x => x.did === did);
+            if (!didEntry?.didDocument?.verificationMethod) {
+                await this.resolveDIDForAService(did);
+                didEntry = this.didList.find(x => x.did === did);
+            }
+            const didDocument = didEntry?.didDocument;
+            if (!didDocument) throw new Error('Could not resolve the selected issuer DID');
             const verificationMethodId = didDocument?.verificationMethod[0]?.id
 
             this.isLoading = true;
